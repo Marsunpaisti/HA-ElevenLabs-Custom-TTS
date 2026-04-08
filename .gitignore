@@ -83,6 +83,10 @@ celerybeat-schedule
 
 # Environments
 .env
+**/.env
+**/*.local.json
+**/*.local.md
+.mcp.json
 .venv
 env/
 venv/
