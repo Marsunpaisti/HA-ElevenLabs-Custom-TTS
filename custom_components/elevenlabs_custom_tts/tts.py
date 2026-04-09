@@ -249,7 +249,7 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                 # enforce a specific language. LANGUAGE_AUTO means "let
                 # ElevenLabs auto-detect from the text," which we achieve
                 # by omitting the parameter entirely.
-                if resolved_language and resolved_language != LANGUAGE_AUTO:
+                if resolved_language != LANGUAGE_AUTO:
                     convert_params["language_code"] = resolved_language
                 
                 # Generate audio with ElevenLabs (async generator)
