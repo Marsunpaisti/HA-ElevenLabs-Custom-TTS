@@ -52,7 +52,7 @@
           "style": "Style exaggeration - higher values are more expressive (0.0-1.0)",
           "speed": "Speech speed multiplier - 1.0 is normal speed (0.25-4.0)",
           "use_speaker_boost": "Enhance speaker clarity and reduce background noise",
-          "Language Override": "Leave at 'Use pipeline language' to pass through Home Assistant's Assist pipeline language. Choose 'Auto-detect' to let ElevenLabs infer the language from the text. Choose a specific language to always force it for this profile regardless of the pipeline's language."
+          "Language Override": "Leave at 'Use pipeline language (default)' to pass through Home Assistant's Assist pipeline language. Choose 'Auto-detect (ElevenLabs chooses from text)' to let ElevenLabs infer the language from the text. Choose a specific language to always force it for this profile regardless of the pipeline's language."
         }
       },
       "modify_profile": {
@@ -88,7 +88,7 @@
           "style": "Style exaggeration - higher values are more expressive (0.0-1.0)",
           "speed": "Speech speed multiplier - 1.0 is normal speed (0.25-4.0)",
           "use_speaker_boost": "Enhance speaker clarity and reduce background noise",
-          "Language Override": "Leave at 'Use pipeline language' to pass through Home Assistant's Assist pipeline language. Choose 'Auto-detect' to let ElevenLabs infer the language from the text. Choose a specific language to always force it for this profile regardless of the pipeline's language."
+          "Language Override": "Leave at 'Use pipeline language (default)' to pass through Home Assistant's Assist pipeline language. Choose 'Auto-detect (ElevenLabs chooses from text)' to let ElevenLabs infer the language from the text. Choose a specific language to always force it for this profile regardless of the pipeline's language."
         }
       },
       "delete_profile": {
