@@ -119,35 +119,63 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
 
     @callback
     def async_get_supported_voices(self, language: str) -> list[Voice]:
-        """Return list of supported voices for Assist pipeline."""
+        """Return voice profiles that are valid for the given language.
+
+        Filtering rules:
+          * Profiles with ANY language override (specific code or "auto")
+            are always shown. The override is the user's explicit way of
+            decoupling the profile from the pipeline language, so it must
+            never be hidden by this filter.
+          * Profiles without a language override are shown only when the
+            profile's selected model supports the requested language
+            (looked up in MODEL_LANGUAGES). This prevents, e.g., a
+            monolingual English profile from appearing in a French pipeline.
+        """
         voices = []
-        
-        # Get voice profiles from config entry
         voice_profiles = self._config_entry.options.get("voice_profiles", {})
-        
-        _LOGGER.debug("Getting supported voices for language %s, found %d voice profiles", 
-                     language, len(voice_profiles))
-        
-        # Add each configured voice profile as a selectable voice
+
+        _LOGGER.debug(
+            "Getting supported voices for language '%s', found %d voice profiles",
+            language, len(voice_profiles),
+        )
+
         for profile_name, profile_data in voice_profiles.items():
-            voice_id = profile_data.get("voice", "")
-            
-            # Create a Voice object for this profile
-            # The voice_id in Voice() becomes the identifier used in the Assist pipeline
-            # When selected, it will be passed as the "voice" option to async_get_tts_audio
-            voices.append(
-                Voice(
-                    voice_id=profile_name,  # Use profile name as the voice identifier
-                    name=profile_name,  # Display name in UI
+            profile_lang = profile_data.get("language")
+            model_id = profile_data.get("model_id", DEFAULT_MODEL)
+
+            if profile_lang:
+                # Override set — always show (works around HA's UI gating
+                # so a "Swedish Narrator" profile with language="sv" shows
+                # up in every pipeline regardless of pipeline language).
+                include = True
+                reason = f"override={profile_lang}"
+            else:
+                # No override — gate on the profile's model capabilities.
+                model_langs = MODEL_LANGUAGES.get(model_id, [])
+                include = language in model_langs
+                reason = (
+                    f"model {model_id} {'supports' if include else 'does not support'} "
+                    f"{language}"
                 )
-            )
-            _LOGGER.debug("Added voice profile '%s' (ElevenLabs voice: %s) to supported voices", 
-                         profile_name, voice_id)
-        
-        # If no profiles configured, return empty list to use default
+
+            if include:
+                voices.append(
+                    Voice(voice_id=profile_name, name=profile_name)
+                )
+                _LOGGER.debug(
+                    "Included voice profile '%s' (%s)", profile_name, reason,
+                )
+            else:
+                _LOGGER.debug(
+                    "Excluded voice profile '%s' (%s)", profile_name, reason,
+                )
+
         if not voices:
-            _LOGGER.debug("No voice profiles configured, Assist will use default voice")
-        
+            _LOGGER.debug(
+                "No voice profiles matched language '%s', Assist will use default voice",
+                language,
+            )
+
         return voices
 
     async def async_get_tts_audio(
