@@ -89,16 +89,17 @@ SUPPORTED_LANGUAGES = {
 # Which languages each model supports. Used by async_get_supported_voices
 # to filter the voice list presented to Assist pipelines so that a
 # monolingual profile doesn't appear in a non-English pipeline's dropdown.
-_MULTILINGUAL_V2_LANGS = [
+_MULTILINGUAL_V2_LANGS = (
     "en", "ja", "zh", "de", "hi", "fr", "ko", "pt", "it", "es",
     "id", "nl", "tr", "fil", "pl", "sv", "bg", "ro", "ar", "cs",
     "el", "fi", "hr", "ms", "sk", "da", "ta", "uk", "ru",
-]
+)
 
 MODEL_LANGUAGES = {
-    "eleven_multilingual_v2": _MULTILINGUAL_V2_LANGS,
-    "eleven_turbo_v2_5": _MULTILINGUAL_V2_LANGS + ["hu", "no", "vi"],
-    "eleven_flash_v2_5": _MULTILINGUAL_V2_LANGS + ["hu", "no", "vi"],
+    "eleven_multilingual_v2": list(_MULTILINGUAL_V2_LANGS),
+    "eleven_turbo_v2_5": list(_MULTILINGUAL_V2_LANGS) + ["hu", "no", "vi"],
+    "eleven_flash_v2_5": list(_MULTILINGUAL_V2_LANGS) + ["hu", "no", "vi"],
+    "eleven_flash_v2": ["en"],
     "eleven_turbo_v2": ["en"],
     "eleven_monolingual_v1": ["en"],
 }
