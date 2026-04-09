@@ -24,11 +24,12 @@ from .const import (
     DEFAULT_SPEED,
     DEFAULT_USE_SPEAKER_BOOST,
     DEFAULT_APPLY_TEXT_NORMALIZATION,
+    LANGUAGE_AUTO,
+    SUPPORTED_LANGUAGES,
+    MODEL_LANGUAGES,
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-SUPPORT_LANGUAGES = ["en", "es", "fr", "de", "it", "pt", "pl", "tr", "ru", "nl", "cs", "ar", "zh", "ja", "hu", "ko"]
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -76,8 +77,15 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
 
     @property
     def supported_languages(self) -> list[str]:
-        """Return list of supported languages."""
-        return SUPPORT_LANGUAGES
+        """Return list of supported languages.
+
+        This deliberately reports every language ElevenLabs supports across
+        any of its models. The goal is to keep the integration selectable
+        in Home Assistant's Assist pipeline regardless of the pipeline's
+        configured language — HA greys out TTS providers whose
+        supported_languages list does not contain the pipeline language.
+        """
+        return list(SUPPORTED_LANGUAGES.keys())
 
     @property
     def supported_options(self) -> list[str]:
@@ -85,13 +93,14 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         return [
             "voice_profile",
             "voice",
-            "model_id", 
+            "model_id",
             "stability",
             "similarity_boost",
             "style",
             "speed",
             "use_speaker_boost",
-            "apply_text_normalization"
+            "apply_text_normalization",
+            "language",
         ]
 
     @property
