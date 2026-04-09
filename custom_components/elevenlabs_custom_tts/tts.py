@@ -244,6 +244,10 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         #   3. HA pipeline language (the `language` arg to this method)
         # A value of LANGUAGE_AUTO ("auto") at any level means "omit the
         # language_code parameter so ElevenLabs auto-detects from text."
+        # Note: merged_options may contain a 'language' key from the profile
+        # dict, but we deliberately do NOT read it from there. The per-call
+        # override would be lost because merged_options was built from the
+        # profile alone. Always read profile_lang directly from the profile.
         per_call_lang = options.get(ATTR_LANGUAGE)
         profile_lang = None
         if voice_profile_name and voice_profile_name in voice_profiles:
