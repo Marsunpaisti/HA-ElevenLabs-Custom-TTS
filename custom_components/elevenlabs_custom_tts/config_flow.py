@@ -44,20 +44,13 @@ LANGUAGE_KEY = "Language Override"
 # as "fall through to the pipeline language."
 LANGUAGE_NONE = ""
 
-def _build_language_choices() -> dict[str, str]:
-    """Build the Language Override dropdown choices.
-
-    Returns an ordered dict whose keys are the values stored in the
-    profile and whose values are the human-readable labels shown in the
-    Home Assistant UI.
-    """
-    choices: dict[str, str] = {
-        LANGUAGE_NONE: "Use pipeline language (default)",
-        LANGUAGE_AUTO: "Auto-detect (ElevenLabs chooses from text)",
-    }
-    for code, name in SUPPORTED_LANGUAGES.items():
-        choices[code] = f"{name} ({code})"
-    return choices
+# Language Override dropdown choices: maps stored profile value to UI label.
+# Built once at import time from the static SUPPORTED_LANGUAGES dict.
+_LANGUAGE_CHOICES: dict[str, str] = {
+    LANGUAGE_NONE: "Use pipeline language (default)",
+    LANGUAGE_AUTO: "Auto-detect (ElevenLabs chooses from text)",
+    **{code: f"{name} ({code})" for code, name in SUPPORTED_LANGUAGES.items()},
+}
 
 def _map_form_data_to_profile(user_input: dict[str, Any]) -> dict[str, Any]:
     """Map form data with friendly keys back to profile data with standard keys."""
@@ -257,7 +250,7 @@ class ElevenLabsOptionsFlow(OptionsFlow):
                     "off",
                     "auto"
                 ]),
-                vol.Optional(LANGUAGE_KEY, default=LANGUAGE_NONE): vol.In(_build_language_choices()),
+                vol.Optional(LANGUAGE_KEY, default=LANGUAGE_NONE): vol.In(_LANGUAGE_CHOICES),
             }),
             errors=errors,
         )
@@ -306,7 +299,7 @@ class ElevenLabsOptionsFlow(OptionsFlow):
                             "off",
                             "auto"
                         ]),
-                        vol.Optional(LANGUAGE_KEY, default=form_data.get(LANGUAGE_KEY, LANGUAGE_NONE)): vol.In(_build_language_choices()),
+                        vol.Optional(LANGUAGE_KEY, default=form_data[LANGUAGE_KEY]): vol.In(_LANGUAGE_CHOICES),
                     })
                 )
         
