@@ -24,6 +24,7 @@ from .const import (
     DEFAULT_SPEED,
     DEFAULT_USE_SPEAKER_BOOST,
     DEFAULT_APPLY_TEXT_NORMALIZATION,
+    ATTR_LANGUAGE,
     LANGUAGE_AUTO,
     SUPPORTED_LANGUAGES,
     MODEL_LANGUAGES,
@@ -139,8 +140,14 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
             language, len(voice_profiles),
         )
 
+        if not voice_profiles:
+            _LOGGER.debug(
+                "No voice profiles configured, Assist will use default voice"
+            )
+            return voices
+
         for profile_name, profile_data in voice_profiles.items():
-            profile_lang = profile_data.get("language")
+            profile_lang = profile_data.get(ATTR_LANGUAGE)
             model_id = profile_data.get("model_id", DEFAULT_MODEL)
 
             if profile_lang:
@@ -237,10 +244,10 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         #   3. HA pipeline language (the `language` arg to this method)
         # A value of LANGUAGE_AUTO ("auto") at any level means "omit the
         # language_code parameter so ElevenLabs auto-detects from text."
-        per_call_lang = options.get("language")
+        per_call_lang = options.get(ATTR_LANGUAGE)
         profile_lang = None
         if voice_profile_name and voice_profile_name in voice_profiles:
-            profile_lang = voice_profiles[voice_profile_name].get("language")
+            profile_lang = voice_profiles[voice_profile_name].get(ATTR_LANGUAGE)
 
         if per_call_lang:
             resolved_language = per_call_lang
