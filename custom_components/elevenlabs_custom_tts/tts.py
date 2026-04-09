@@ -201,7 +201,31 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         speed = merged_options["speed"]
         use_speaker_boost = merged_options["use_speaker_boost"]
         apply_text_normalization = merged_options["apply_text_normalization"]
-        
+
+        # Resolve which language the TTS call should use.
+        # Priority (highest to lowest):
+        #   1. per-call "language" option (from tts.speak options)
+        #   2. voice profile's "language" field (if a profile is in use)
+        #   3. HA pipeline language (the `language` arg to this method)
+        # A value of LANGUAGE_AUTO ("auto") at any level means "omit the
+        # language_code parameter so ElevenLabs auto-detects from text."
+        per_call_lang = options.get("language")
+        profile_lang = None
+        if voice_profile_name and voice_profile_name in voice_profiles:
+            profile_lang = voice_profiles[voice_profile_name].get("language")
+
+        if per_call_lang:
+            resolved_language = per_call_lang
+        elif profile_lang:
+            resolved_language = profile_lang
+        else:
+            resolved_language = language
+
+        _LOGGER.debug(
+            "Language resolution: per_call=%s profile=%s pipeline=%s -> resolved=%s",
+            per_call_lang, profile_lang, language, resolved_language,
+        )
+
         voice_settings = VoiceSettings(
             stability=stability,
             similarity_boost=similarity_boost,
@@ -218,9 +242,15 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                     "voice_id": voice_id,
                     "model_id": model_id,
                     "voice_settings": voice_settings,
-                    "language_code": language,
                     "apply_text_normalization": apply_text_normalization,
                 }
+
+                # Only include language_code when the caller wants to
+                # enforce a specific language. LANGUAGE_AUTO means "let
+                # ElevenLabs auto-detect from the text," which we achieve
+                # by omitting the parameter entirely.
+                if resolved_language and resolved_language != LANGUAGE_AUTO:
+                    convert_params["language_code"] = resolved_language
                 
                 # Generate audio with ElevenLabs (async generator)
                 audio_generator = self._client.text_to_speech.convert(**convert_params)
