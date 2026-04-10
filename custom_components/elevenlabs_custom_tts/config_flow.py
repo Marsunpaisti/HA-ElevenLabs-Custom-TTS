@@ -161,6 +161,10 @@ class ElevenLabsOptionsFlow(OptionsFlow):
         """Initialize the options flow."""
         super().__init__()
         self._config_entry = config_entry
+        # Profile name selected in async_step_modify_profile and consumed by
+        # async_step_edit_profile. Threaded through explicitly so the edit
+        # step doesn't have to guess the original profile by matching fields.
+        self._selected_profile_name: str | None = None
 
     @property
     def config_entry(self) -> ConfigEntry:
@@ -229,7 +233,9 @@ class ElevenLabsOptionsFlow(OptionsFlow):
                 vol.Required(VOICE_ID_KEY): str,
                 vol.Optional(MODEL_KEY, default=DEFAULT_MODEL): vol.In([
                     "eleven_turbo_v2_5",
-                    "eleven_multilingual_v2", 
+                    "eleven_multilingual_v2",
+                    "eleven_flash_v2_5",
+                    "eleven_flash_v2",
                     "eleven_monolingual_v1",
                     "eleven_turbo_v2"
                 ]),
@@ -268,9 +274,10 @@ class ElevenLabsOptionsFlow(OptionsFlow):
             if "selected_profile" in user_input:
                 # Profile selected, now show editing form
                 profile_name = user_input["selected_profile"]
+                self._selected_profile_name = profile_name
                 profile_data = current_profiles[profile_name]
                 form_data = _map_profile_to_form_data(profile_name, profile_data)
-                
+
                 return self.async_show_form(
                     step_id="edit_profile",
                     data_schema=vol.Schema({
@@ -278,7 +285,9 @@ class ElevenLabsOptionsFlow(OptionsFlow):
                         vol.Required(VOICE_ID_KEY, default=form_data[VOICE_ID_KEY]): str,
                         vol.Optional(MODEL_KEY, default=form_data[MODEL_KEY]): vol.In([
                             "eleven_turbo_v2_5",
-                            "eleven_multilingual_v2", 
+                            "eleven_multilingual_v2",
+                            "eleven_flash_v2_5",
+                            "eleven_flash_v2",
                             "eleven_monolingual_v1",
                             "eleven_turbo_v2"
                         ]),
@@ -314,42 +323,39 @@ class ElevenLabsOptionsFlow(OptionsFlow):
     async def async_step_edit_profile(self, user_input: dict[str, Any] | None = None):
         """Edit the selected profile."""
         errors = {}
-        
+
         if user_input is not None:
-            old_profile_name = None
             current_profiles = self._config_entry.options.get("voice_profiles", {})
-            
-            # Find the original profile name by matching voice ID
-            new_voice_id = user_input[VOICE_ID_KEY]
-            for name, data in current_profiles.items():
-                if data.get("voice") == new_voice_id:
-                    old_profile_name = name
-                    break
-            
+
+            # The profile being edited was selected in async_step_modify_profile
+            # and stashed on self. Identifying by stashed name (rather than by
+            # scanning for a matching voice ID) keeps rename + voice-change and
+            # duplicate-voice-ID edits correct.
+            old_profile_name = self._selected_profile_name
             new_profile_name = user_input[PROFILE_NAME_KEY]
-            
+
             # Check if renaming and new name already exists
             if old_profile_name != new_profile_name and new_profile_name in current_profiles:
                 errors["profile_name"] = "profile_exists"
             else:
                 # Create updated profile from form data
                 updated_profile = _map_form_data_to_profile(user_input)
-                
+
                 # Update options
                 updated_profiles = current_profiles.copy()
-                
+
                 # Remove old profile if name changed
                 if old_profile_name and old_profile_name != new_profile_name:
-                    del updated_profiles[old_profile_name]
-                    
+                    updated_profiles.pop(old_profile_name, None)
+
                 # Add/update profile with new name
                 updated_profiles[new_profile_name] = updated_profile
-                
+
                 new_options = self._config_entry.options.copy()
                 new_options["voice_profiles"] = updated_profiles
-                
+
                 return self.async_create_entry(title="", data=new_options)
-        
+
         # If we get here, there were errors, show form again
         # We need to reconstruct the form with current values
         return await self.async_step_modify_profile()
