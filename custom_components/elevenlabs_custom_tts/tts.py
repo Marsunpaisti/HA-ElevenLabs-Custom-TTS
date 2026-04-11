@@ -6,15 +6,15 @@ import logging
 from typing import Any
 
 import async_timeout
-from elevenlabs import VoiceSettings
 from elevenlabs.core import ApiError
 from homeassistant.components.tts import TextToSpeechEntity, TtsAudioType, Voice
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import resolver
 from .const import (
-    ATTR_LANGUAGE,
+    ATTR_LANGUAGE,  # still used by async_get_supported_voices for profile filtering
     DEFAULT_APPLY_TEXT_NORMALIZATION,
     DEFAULT_MODEL,
     DEFAULT_SIMILARITY_BOOST,
@@ -23,7 +23,6 @@ from .const import (
     DEFAULT_STYLE,
     DEFAULT_USE_SPEAKER_BOOST,
     DOMAIN,
-    LANGUAGE_AUTO,
     MODEL_LANGUAGES,
     SUPPORTED_LANGUAGES,
 )
@@ -196,113 +195,36 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         if options is None:
             options = {}
 
-        # Get voice profiles from config entry
         voice_profiles = self._config_entry.options.get("voice_profiles", {})
-
-        # Check if voice_profile is explicitly provided
-        voice_profile_name = options.get("voice_profile")
-
-        # If no explicit voice_profile but "voice" is provided, check if it matches a profile name
-        # This handles when Assist pipeline passes the selected voice
-        if not voice_profile_name and "voice" in options:
-            potential_profile = options["voice"]
-            if potential_profile in voice_profiles:
-                voice_profile_name = potential_profile
-                _LOGGER.debug(
-                    "Voice '%s' matches a voice profile, using profile settings",
-                    potential_profile,
-                )
-
-        _LOGGER.debug("Voice profile requested: %s", voice_profile_name)
-
-        if voice_profile_name:
-            _LOGGER.debug("Available voice profiles: %s", list(voice_profiles.keys()))
-            if voice_profile_name in voice_profiles:
-                # Use voice profile settings directly - these are the user's intended settings
-                profile_options = voice_profiles[voice_profile_name].copy()
-                merged_options = {**self.default_options, **profile_options}
-                _LOGGER.debug(
-                    "Using voice profile '%s' with settings: %s",
-                    voice_profile_name,
-                    profile_options,
-                )
-            else:
-                _LOGGER.warning(
-                    "Voice profile '%s' not found in profiles %s, using default options",
-                    voice_profile_name,
-                    list(voice_profiles.keys()),
-                )
-                merged_options = {**self.default_options, **options}
-        else:
-            # Merge provided options with defaults
-            merged_options = {**self.default_options, **options}
-            _LOGGER.debug("No voice profile specified, using merged options")
-
-        voice_id = merged_options["voice"]
-        model_id = merged_options["model_id"]
-        stability = merged_options["stability"]
-        similarity_boost = merged_options["similarity_boost"]
-        style = merged_options["style"]
-        speed = merged_options["speed"]
-        use_speaker_boost = merged_options["use_speaker_boost"]
-        apply_text_normalization = merged_options["apply_text_normalization"]
-
-        # Resolve which language the TTS call should use.
-        # Priority (highest to lowest):
-        #   1. per-call "language" option (from tts.speak options)
-        #   2. voice profile's "language" field (if a profile is in use)
-        #   3. HA pipeline language (the `language` arg to this method)
-        # A value of LANGUAGE_AUTO ("auto") at any level means "omit the
-        # language_code parameter so ElevenLabs auto-detects from text."
-        # Note: merged_options may contain a 'language' key from the profile
-        # dict, but we deliberately do NOT read it from there. The per-call
-        # override would be lost because merged_options was built from the
-        # profile alone. Always read profile_lang directly from the profile.
-        per_call_lang = options.get(ATTR_LANGUAGE)
-        profile_lang = None
-        if voice_profile_name and voice_profile_name in voice_profiles:
-            profile_lang = voice_profiles[voice_profile_name].get(ATTR_LANGUAGE)
-
-        if per_call_lang:
-            resolved_language = per_call_lang
-        elif profile_lang:
-            resolved_language = profile_lang
-        else:
-            resolved_language = language
-
-        _LOGGER.debug(
-            "Language resolution: per_call=%s profile=%s pipeline=%s -> resolved=%s",
-            per_call_lang,
-            profile_lang,
-            language,
-            resolved_language,
+        resolved = resolver.resolve(
+            options=options,
+            voice_profiles=voice_profiles,
+            default_options=self.default_options,
+            pipeline_language=language,
         )
 
-        voice_settings = VoiceSettings(
-            stability=stability,
-            similarity_boost=similarity_boost,
-            style=style,
-            use_speaker_boost=use_speaker_boost,
-            speed=speed,
+        _LOGGER.debug(
+            "Resolved TTS config: voice=%s model=%s language_code=%s profile=%s",
+            resolved.voice_id,
+            resolved.model_id,
+            resolved.language_code,
+            resolved.profile_name,
         )
 
         try:
             with async_timeout.timeout(30):
-                # Prepare conversion parameters
-                convert_params = {
+                convert_params: dict[str, Any] = {
                     "text": message,
-                    "voice_id": voice_id,
-                    "model_id": model_id,
-                    "voice_settings": voice_settings,
-                    "apply_text_normalization": apply_text_normalization,
+                    "voice_id": resolved.voice_id,
+                    "model_id": resolved.model_id,
+                    "voice_settings": resolved.voice_settings,
+                    "apply_text_normalization": resolved.apply_text_normalization,
                 }
-
-                # Only include language_code when the caller wants to
-                # enforce a specific language. LANGUAGE_AUTO means "let
-                # ElevenLabs auto-detect from the text," which we achieve
-                # by omitting the parameter entirely.
-                if resolved_language != LANGUAGE_AUTO:
-                    convert_params["language_code"] = resolved_language
+                # Only include language_code when the resolver produced
+                # an actual language; None means "omit the parameter so
+                # ElevenLabs auto-detects from the text."
+                if resolved.language_code is not None:
+                    convert_params["language_code"] = resolved.language_code
 
                 # Generate audio with ElevenLabs (async generator)
                 audio_generator = self._client.text_to_speech.convert(**convert_params)
@@ -319,9 +241,9 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                 _LOGGER.info(
                     "Successfully generated %d bytes of audio for voice %s%s",
                     len(audio_bytes),
-                    voice_id,
-                    f" using profile '{voice_profile_name}'"
-                    if voice_profile_name
+                    resolved.voice_id,
+                    f" using profile '{resolved.profile_name}'"
+                    if resolved.profile_name
                     else "",
                 )
 
