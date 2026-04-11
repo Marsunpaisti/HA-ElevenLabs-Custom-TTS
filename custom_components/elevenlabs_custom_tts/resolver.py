@@ -147,6 +147,18 @@ def resolve(
     else:
         resolved_lang = pipeline_language
 
+    # Log the tier breakdown so field troubleshooting of language-routing
+    # bugs can see which of (per-call, profile, pipeline) won and what
+    # the other two tiers held. Matches the pre-refactor debug line in
+    # tts.py that Batch C removed when the resolution moved here.
+    _LOGGER.debug(
+        "Language resolution: per_call=%s profile=%s pipeline=%s -> resolved=%s",
+        per_call_lang,
+        profile_lang,
+        pipeline_language,
+        resolved_lang,
+    )
+
     language_code: str | None = resolved_lang
     if language_code == LANGUAGE_AUTO:
         language_code = None
