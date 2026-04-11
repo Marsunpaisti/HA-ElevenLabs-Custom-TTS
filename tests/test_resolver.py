@@ -157,3 +157,37 @@ def test_profile_empty_string_language_falls_through_to_pipeline() -> None:
         pipeline_language="fr",
     )
     assert result.language_code == "fr"
+
+
+def test_use_request_ids_true_for_multilingual_v2() -> None:
+    result = resolver.resolve(
+        options={},
+        voice_profiles={},
+        default_options=DEFAULTS,  # model_id = eleven_multilingual_v2
+        pipeline_language="en",
+    )
+    assert result.use_request_ids is True
+
+
+def test_use_request_ids_false_for_excluded_model() -> None:
+    """eleven_v3 is the only currently-excluded model. The resolver must
+    handle it defensively even though our profile dropdown never offers
+    it — future ElevenLabs models may join the exclusion list."""
+    v3_profile = {
+        "voice": "v3_voice",
+        "model_id": "eleven_v3",
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "style": 0.0,
+        "speed": 1.0,
+        "use_speaker_boost": True,
+        "apply_text_normalization": "auto",
+        "language": "",
+    }
+    result = resolver.resolve(
+        options={"voice_profile": "V3"},
+        voice_profiles={"V3": v3_profile},
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.use_request_ids is False
