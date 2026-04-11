@@ -100,6 +100,13 @@ def resolve(
                 potential,
             )
 
+    # Two-pass lookup: the first pass above sets profile_name from
+    # either options["voice_profile"] (explicit) OR options["voice"]
+    # (Assist pipeline path). This second pass resolves profile_name to
+    # profile_data AND handles the "profile_name set but not found"
+    # edge case with a warning + fall-through to defaults. Keep the two
+    # passes separate — collapsing them would lose the warning path for
+    # an explicit voice_profile that no longer exists in the config.
     profile_data: Mapping[str, Any] | None = None
     if profile_name:
         if profile_name in voice_profiles:

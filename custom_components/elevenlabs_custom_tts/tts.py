@@ -232,6 +232,10 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                     "model_id": resolved.model_id,
                     "voice_settings": resolved.voice_settings,
                     "apply_text_normalization": resolved.apply_text_normalization,
+                    # Pin explicitly so a future SDK default change can't
+                    # silently alter the returned format. Matches the
+                    # streaming path and the ("mp3", bytes) return contract.
+                    "output_format": "mp3_44100_128",
                 }
                 # Only include language_code when the resolver produced
                 # an actual language; None means "omit the parameter so
@@ -373,6 +377,13 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                         break
                     continue
 
+                # Snapshot-then-clear is atomic because asyncio's
+                # cooperative scheduling guarantees no interleaving
+                # between these two lines (no `await` between them).
+                # Do NOT introduce an await here — a future reader
+                # might be tempted by e.g. logging, and doing so would
+                # silently allow the accumulator to append after the
+                # snapshot but before the clear, losing those sentences.
                 new_sentences = sentences[:]
                 sentences.clear()
 
