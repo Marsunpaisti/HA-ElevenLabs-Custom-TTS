@@ -456,10 +456,18 @@ Six failure modes:
    the conversation agent level).
    Exception propagates through the `_add_sentences` coroutine's
    `finally` block (which still sets `sentences_complete = True` and the
-   event) and out of the background task. HA's default asyncio exception
-   handler logs it. The synth loop sees `sentences_complete`, drains
-   whatever sentences it already has, and exits cleanly — user hears the
-   partial message. Matches HA core exactly.
+   event) and out of the background task. The synth loop sees
+   `sentences_complete`, drains whatever sentences it already has, and
+   exits cleanly via the `break` path — user hears the partial message.
+   The outer `try/finally` then awaits the accumulator task to retrieve
+   the stored exception, catches it, logs a WARNING with `exc_info=True`,
+   and terminates the generator normally. We deliberately do NOT re-raise
+   into HA's `data_gen` consumer: the exception happened in a sibling
+   background task that the consumer never owned, and re-raising after
+   partial audio has already been yielded would be misleading. This is
+   strictly better than HA core's behaviour, which lets the task exception
+   become an asyncio "Task exception was never retrieved" warning from
+   the default exception handler instead of a structured integration log.
 
 6. **`GeneratorExit`** (HA consumer stops iterating early).
    The `try/finally` around the synth loop cancels `accumulator_task`
@@ -476,7 +484,7 @@ Six failure modes:
 | **Entity owns resolution logic?** | yes, inlined in both methods | no, delegated to `resolver.resolve` |
 | **Profile model** | no profiles; single `voice_settings` on the entity | full profile lookup with 3-tier language resolution and per-profile `apply_text_normalization` + `speed` |
 | **`ApiError` inside stream loop** | cancel accumulator, raise | same |
-| **`message_gen` exception** | propagate out of bg task | same |
+| **`message_gen` exception** | propagate out of bg task (default asyncio handler logs) | caught + logged as WARNING via the outer `try/finally`, stream ends cleanly |
 | **`GeneratorExit` cleanup** | no explicit cancellation | `try/finally` cancels accumulator |
 | **Sentence schedule** | `[1, 3]` then batch | `[1, 3]` then batch |
 | **`output_format`** | `mp3_44100_128` | `mp3_44100_128` |

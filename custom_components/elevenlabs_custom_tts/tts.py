@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections import deque
 from collections.abc import AsyncGenerator
@@ -433,5 +432,24 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
             # over HA core which only cancels inside the ApiError branch.
             if not accumulator_task.done():
                 accumulator_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
+            try:
                 await accumulator_task
+            except asyncio.CancelledError:
+                # Expected when we called cancel() above.
+                pass
+            except Exception:
+                # request.message_gen raised (LLM error, cancellation, etc.)
+                # Do NOT re-raise — the exception happened in a sibling
+                # background task, so propagating it through the generator
+                # would be misleading to HA's data_gen consumer, which has
+                # already been handed whatever audio the synth loop managed
+                # to produce before sentences_complete was set. Log it as a
+                # warning so it's visible but terminate the stream cleanly.
+                # This matches the spec's error-handling mode 5 promise
+                # (user hears the partial message) and improves on HA
+                # core's behaviour, which lets the task exception become
+                # an asyncio "Task exception was never retrieved" warning.
+                _LOGGER.warning(
+                    "Sentence accumulator raised while streaming TTS",
+                    exc_info=True,
+                )

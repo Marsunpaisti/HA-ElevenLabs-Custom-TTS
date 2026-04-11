@@ -1,6 +1,6 @@
 [project]
 name = "ha-elevenlabs-custom-tts"
-version = "0.7.0"
+version = "0.8.0"
 description = "Home Assistant custom integration for ElevenLabs TTS with voice profiles and multi-language support."
 requires-python = ">=3.13"
 # Runtime dependency pinned to match custom_components/elevenlabs_custom_tts/manifest.json.
