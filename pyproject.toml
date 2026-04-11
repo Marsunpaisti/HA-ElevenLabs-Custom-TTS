@@ -1,6 +1,6 @@
 [project]
 name = "ha-elevenlabs-custom-tts"
-version = "0.7.0"
+version = "0.8.0"
 description = "Home Assistant custom integration for ElevenLabs TTS with voice profiles and multi-language support."
 requires-python = ">=3.13"
 # Runtime dependency pinned to match custom_components/elevenlabs_custom_tts/manifest.json.
@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 # SDK version that Home Assistant will install at runtime.
 dependencies = [
     "elevenlabs==2.3.0",
+    "sentence-stream==1.2.0",
 ]
 
 # PEP 735 dependency groups. The `dev` group is synced by default on `uv sync`.
@@ -89,6 +90,7 @@ module = [
     "homeassistant.*",
     "voluptuous",
     "async_timeout",
+    "sentence_stream",
 ]
 ignore_missing_imports = true
 

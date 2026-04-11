@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import deque
+from collections.abc import AsyncGenerator
 from typing import Any
 
 import async_timeout
-from elevenlabs import VoiceSettings
 from elevenlabs.core import ApiError
-from homeassistant.components.tts import TextToSpeechEntity, TtsAudioType, Voice
+from homeassistant.components.tts import (
+    TextToSpeechEntity,
+    TTSAudioRequest,
+    TTSAudioResponse,
+    TtsAudioType,
+    Voice,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from sentence_stream import SentenceBoundaryDetector
 
+from . import resolver
 from .const import (
-    ATTR_LANGUAGE,
+    ATTR_LANGUAGE,  # still used by async_get_supported_voices for profile filtering
     DEFAULT_APPLY_TEXT_NORMALIZATION,
     DEFAULT_MODEL,
     DEFAULT_SIMILARITY_BOOST,
@@ -23,10 +34,11 @@ from .const import (
     DEFAULT_STYLE,
     DEFAULT_USE_SPEAKER_BOOST,
     DOMAIN,
-    LANGUAGE_AUTO,
+    MAX_REQUEST_IDS,
     MODEL_LANGUAGES,
     SUPPORTED_LANGUAGES,
 )
+from .resolver import ResolvedTTSConfig
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -196,113 +208,40 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         if options is None:
             options = {}
 
-        # Get voice profiles from config entry
         voice_profiles = self._config_entry.options.get("voice_profiles", {})
-
-        # Check if voice_profile is explicitly provided
-        voice_profile_name = options.get("voice_profile")
-
-        # If no explicit voice_profile but "voice" is provided, check if it matches a profile name
-        # This handles when Assist pipeline passes the selected voice
-        if not voice_profile_name and "voice" in options:
-            potential_profile = options["voice"]
-            if potential_profile in voice_profiles:
-                voice_profile_name = potential_profile
-                _LOGGER.debug(
-                    "Voice '%s' matches a voice profile, using profile settings",
-                    potential_profile,
-                )
-
-        _LOGGER.debug("Voice profile requested: %s", voice_profile_name)
-
-        if voice_profile_name:
-            _LOGGER.debug("Available voice profiles: %s", list(voice_profiles.keys()))
-            if voice_profile_name in voice_profiles:
-                # Use voice profile settings directly - these are the user's intended settings
-                profile_options = voice_profiles[voice_profile_name].copy()
-                merged_options = {**self.default_options, **profile_options}
-                _LOGGER.debug(
-                    "Using voice profile '%s' with settings: %s",
-                    voice_profile_name,
-                    profile_options,
-                )
-            else:
-                _LOGGER.warning(
-                    "Voice profile '%s' not found in profiles %s, using default options",
-                    voice_profile_name,
-                    list(voice_profiles.keys()),
-                )
-                merged_options = {**self.default_options, **options}
-        else:
-            # Merge provided options with defaults
-            merged_options = {**self.default_options, **options}
-            _LOGGER.debug("No voice profile specified, using merged options")
-
-        voice_id = merged_options["voice"]
-        model_id = merged_options["model_id"]
-        stability = merged_options["stability"]
-        similarity_boost = merged_options["similarity_boost"]
-        style = merged_options["style"]
-        speed = merged_options["speed"]
-        use_speaker_boost = merged_options["use_speaker_boost"]
-        apply_text_normalization = merged_options["apply_text_normalization"]
-
-        # Resolve which language the TTS call should use.
-        # Priority (highest to lowest):
-        #   1. per-call "language" option (from tts.speak options)
-        #   2. voice profile's "language" field (if a profile is in use)
-        #   3. HA pipeline language (the `language` arg to this method)
-        # A value of LANGUAGE_AUTO ("auto") at any level means "omit the
-        # language_code parameter so ElevenLabs auto-detects from text."
-        # Note: merged_options may contain a 'language' key from the profile
-        # dict, but we deliberately do NOT read it from there. The per-call
-        # override would be lost because merged_options was built from the
-        # profile alone. Always read profile_lang directly from the profile.
-        per_call_lang = options.get(ATTR_LANGUAGE)
-        profile_lang = None
-        if voice_profile_name and voice_profile_name in voice_profiles:
-            profile_lang = voice_profiles[voice_profile_name].get(ATTR_LANGUAGE)
-
-        if per_call_lang:
-            resolved_language = per_call_lang
-        elif profile_lang:
-            resolved_language = profile_lang
-        else:
-            resolved_language = language
-
-        _LOGGER.debug(
-            "Language resolution: per_call=%s profile=%s pipeline=%s -> resolved=%s",
-            per_call_lang,
-            profile_lang,
-            language,
-            resolved_language,
+        resolved = resolver.resolve(
+            options=options,
+            voice_profiles=voice_profiles,
+            default_options=self.default_options,
+            pipeline_language=language,
         )
 
-        voice_settings = VoiceSettings(
-            stability=stability,
-            similarity_boost=similarity_boost,
-            style=style,
-            use_speaker_boost=use_speaker_boost,
-            speed=speed,
+        _LOGGER.debug(
+            "Resolved TTS config: voice=%s model=%s language_code=%s profile=%s",
+            resolved.voice_id,
+            resolved.model_id,
+            resolved.language_code,
+            resolved.profile_name,
         )
 
         try:
             with async_timeout.timeout(30):
-                # Prepare conversion parameters
-                convert_params = {
+                convert_params: dict[str, Any] = {
                     "text": message,
-                    "voice_id": voice_id,
-                    "model_id": model_id,
-                    "voice_settings": voice_settings,
-                    "apply_text_normalization": apply_text_normalization,
+                    "voice_id": resolved.voice_id,
+                    "model_id": resolved.model_id,
+                    "voice_settings": resolved.voice_settings,
+                    "apply_text_normalization": resolved.apply_text_normalization,
+                    # Pin explicitly so a future SDK default change can't
+                    # silently alter the returned format. Matches the
+                    # streaming path and the ("mp3", bytes) return contract.
+                    "output_format": "mp3_44100_128",
                 }
-
-                # Only include language_code when the caller wants to
-                # enforce a specific language. LANGUAGE_AUTO means "let
-                # ElevenLabs auto-detect from the text," which we achieve
-                # by omitting the parameter entirely.
-                if resolved_language != LANGUAGE_AUTO:
-                    convert_params["language_code"] = resolved_language
+                # Only include language_code when the resolver produced
+                # an actual language; None means "omit the parameter so
+                # ElevenLabs auto-detects from the text."
+                if resolved.language_code is not None:
+                    convert_params["language_code"] = resolved.language_code
 
                 # Generate audio with ElevenLabs (async generator)
                 audio_generator = self._client.text_to_speech.convert(**convert_params)
@@ -319,9 +258,9 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                 _LOGGER.info(
                     "Successfully generated %d bytes of audio for voice %s%s",
                     len(audio_bytes),
-                    voice_id,
-                    f" using profile '{voice_profile_name}'"
-                    if voice_profile_name
+                    resolved.voice_id,
+                    f" using profile '{resolved.profile_name}'"
+                    if resolved.profile_name
                     else "",
                 )
 
@@ -336,3 +275,192 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         except Exception as err:
             _LOGGER.error("Error generating TTS audio: %s", err)
             return None
+
+    async def async_stream_tts_audio(
+        self, request: TTSAudioRequest
+    ) -> TTSAudioResponse:
+        """Generate streamed speech from an incoming text generator.
+
+        Consumes ``request.message_gen`` (an async generator of text
+        chunks from HA's conversation layer — typically an LLM token
+        stream) and returns a ``TTSAudioResponse`` whose ``data_gen``
+        yields MP3 bytes as soon as each sentence is synthesized.
+
+        The work runs inside ``_process_tts_stream`` — a lazy async
+        generator that is not driven until HA's data_gen consumer
+        starts iterating.
+        """
+        _LOGGER.debug(
+            "Streaming TTS request received for language %s, options: %s",
+            request.language,
+            request.options,
+        )
+        voice_profiles = self._config_entry.options.get("voice_profiles", {})
+        resolved = resolver.resolve(
+            options=request.options,
+            voice_profiles=voice_profiles,
+            default_options=self.default_options,
+            pipeline_language=request.language,
+        )
+        _LOGGER.debug(
+            "Resolved streaming TTS config: voice=%s model=%s language_code=%s "
+            "profile=%s use_request_ids=%s",
+            resolved.voice_id,
+            resolved.model_id,
+            resolved.language_code,
+            resolved.profile_name,
+            resolved.use_request_ids,
+        )
+        return TTSAudioResponse("mp3", self._process_tts_stream(request, resolved))
+
+    async def _process_tts_stream(
+        self, request: TTSAudioRequest, resolved: ResolvedTTSConfig
+    ) -> AsyncGenerator[bytes]:
+        """Run the sentence-pipelined streaming synthesis loop.
+
+        Ported from Home Assistant core's
+        homeassistant/components/elevenlabs/tts.py::_process_tts_stream
+        (introduced in core PR #154663, October 2025) and adapted to
+        consume the resolver's ResolvedTTSConfig. See
+        docs/superpowers/specs/2026-04-11-streaming-tts-design.md for
+        the design rationale.
+        """
+        boundary_detector = SentenceBoundaryDetector()
+        sentences: list[str] = []
+        sentences_ready = asyncio.Event()
+        sentences_complete = False
+        previous_request_ids: deque[str] = deque(maxlen=MAX_REQUEST_IDS)
+
+        base_stream_params: dict[str, Any] = {
+            "voice_id": resolved.voice_id,
+            "model_id": resolved.model_id,
+            "voice_settings": resolved.voice_settings,
+            "output_format": "mp3_44100_128",
+            "apply_text_normalization": resolved.apply_text_normalization,
+        }
+        if resolved.language_code is not None:
+            base_stream_params["language_code"] = resolved.language_code
+
+        _LOGGER.debug("Starting streaming TTS with base params: %s", base_stream_params)
+
+        async def _add_sentences() -> None:
+            nonlocal sentences_complete
+            try:
+                async for text_chunk in request.message_gen:
+                    for sentence in boundary_detector.add_chunk(text_chunk):
+                        if sentence.strip():
+                            sentences.append(sentence)
+                    if sentences:
+                        sentences_ready.set()
+                if trailing := boundary_detector.finish():
+                    sentences.append(trailing)
+            finally:
+                sentences_complete = True
+                sentences_ready.set()
+
+        accumulator_task = self.hass.async_create_background_task(
+            _add_sentences(), name="elevenlabs_custom_tts_add_sentences"
+        )
+
+        try:
+            # Schedule: synthesize the first sentence immediately for
+            # lowest time-to-first-audio, the next three while the first
+            # plays, then all remaining together.
+            sentence_schedule: list[int] = [1, 3]
+            while True:
+                await sentences_ready.wait()
+                if not sentences_complete:
+                    sentences_ready.clear()
+
+                if not sentences:
+                    if sentences_complete:
+                        break
+                    continue
+
+                # Snapshot-then-clear is atomic because asyncio's
+                # cooperative scheduling guarantees no interleaving
+                # between these two lines (no `await` between them).
+                # Do NOT introduce an await here — a future reader
+                # might be tempted by e.g. logging, and doing so would
+                # silently allow the accumulator to append after the
+                # snapshot but before the clear, losing those sentences.
+                new_sentences = sentences[:]
+                sentences.clear()
+
+                while new_sentences:
+                    if sentence_schedule:
+                        take = sentence_schedule.pop(0)
+                    else:
+                        take = len(new_sentences)
+                    batch = new_sentences[:take]
+                    new_sentences = new_sentences[take:]
+                    text = " ".join(batch).strip()
+                    if not text:
+                        continue
+
+                    kwargs: dict[str, Any] = base_stream_params | {"text": text}
+                    if previous_request_ids:
+                        kwargs["previous_request_ids"] = list(previous_request_ids)
+
+                    _LOGGER.debug(
+                        "Synthesizing streaming TTS batch of %d sentence(s): %r",
+                        len(batch),
+                        text,
+                    )
+
+                    try:
+                        async with self._client.text_to_speech.with_raw_response.stream(
+                            **kwargs
+                        ) as stream:
+                            async for chunk_bytes in stream.data:
+                                yield chunk_bytes
+                            if resolved.use_request_ids:
+                                if rid := stream.headers.get("request-id"):
+                                    previous_request_ids.append(rid)
+                                    _LOGGER.debug(
+                                        "Captured request-id %s for next batch",
+                                        rid,
+                                    )
+                                else:
+                                    _LOGGER.debug(
+                                        "No request-id header returned; clearing "
+                                        "previous_request_ids"
+                                    )
+                                    previous_request_ids.clear()
+                    except ApiError as exc:
+                        _LOGGER.warning(
+                            "ElevenLabs streaming TTS failed: %s",
+                            exc,
+                            exc_info=True,
+                        )
+                        raise HomeAssistantError(
+                            f"ElevenLabs streaming TTS failed: {exc}"
+                        ) from exc
+        finally:
+            # Guarantee the accumulator task is cancelled on any exit
+            # path — normal completion, ApiError, GeneratorExit from an
+            # HA consumer stopping early, or anything else. Improvement
+            # over HA core which only cancels inside the ApiError branch.
+            if not accumulator_task.done():
+                accumulator_task.cancel()
+            try:
+                await accumulator_task
+            except asyncio.CancelledError:
+                # Expected when we called cancel() above.
+                pass
+            except Exception:
+                # request.message_gen raised (LLM error, cancellation, etc.)
+                # Do NOT re-raise — the exception happened in a sibling
+                # background task, so propagating it through the generator
+                # would be misleading to HA's data_gen consumer, which has
+                # already been handed whatever audio the synth loop managed
+                # to produce before sentences_complete was set. Log it as a
+                # warning so it's visible but terminate the stream cleanly.
+                # This matches the spec's error-handling mode 5 promise
+                # (user hears the partial message) and improves on HA
+                # core's behaviour, which lets the task exception become
+                # an asyncio "Task exception was never retrieved" warning.
+                _LOGGER.warning(
+                    "Sentence accumulator raised while streaming TTS",
+                    exc_info=True,
+                )

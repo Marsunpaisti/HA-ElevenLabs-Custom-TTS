@@ -129,3 +129,16 @@ MODEL_LANGUAGES = {
     "eleven_turbo_v2": ["en"],
     "eleven_monolingual_v1": ["en"],
 }
+
+# Streaming TTS constants — mirrored from Home Assistant core's built-in
+# elevenlabs integration (homeassistant/components/elevenlabs/const.py) so
+# our streaming path stays in lockstep with upstream behaviour.
+MAX_REQUEST_IDS = 3
+
+# Models that do NOT accept `previous_request_ids` on the streaming
+# endpoint. Used by the streaming TTS path to skip request-id
+# capture/replay for these models — they still stream, just without
+# prosody continuity across sentence batches. None of our profile-
+# selectable models are currently on this list; it exists as forward
+# compatibility for future ElevenLabs models.
+MODELS_PREVIOUS_INFO_NOT_SUPPORTED: tuple[str, ...] = ("eleven_v3",)
