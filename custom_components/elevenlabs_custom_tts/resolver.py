@@ -21,6 +21,26 @@ from typing import Any
 
 from elevenlabs import VoiceSettings
 
+try:
+    # Package-relative import — used when Home Assistant loads the
+    # integration via ``custom_components.elevenlabs_custom_tts``.
+    from .const import (
+        LANGUAGE_AUTO,
+        MODELS_PREVIOUS_INFO_NOT_SUPPORTED,
+    )
+except ImportError:
+    # Top-level import — used by pytest, which adds
+    # ``custom_components/elevenlabs_custom_tts`` to ``sys.path`` via
+    # ``pythonpath`` in pyproject.toml and imports this module as
+    # ``resolver`` rather than as a package member. mypy only analyses
+    # the relative-import branch above, so we silence its
+    # import-not-found complaint here — the import is real at runtime
+    # under pytest and pyflakes verifies the symbols exist.
+    from const import (  # type: ignore[import-not-found, no-redef]
+        LANGUAGE_AUTO,
+        MODELS_PREVIOUS_INFO_NOT_SUPPORTED,
+    )
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -64,4 +84,28 @@ def resolve(
     warning and fall through to the default-options branch rather than
     raising, mirroring the current behaviour of ``async_get_tts_audio``.
     """
-    raise NotImplementedError
+    merged = {**default_options, **options}
+
+    voice_settings = VoiceSettings(
+        stability=merged["stability"],
+        similarity_boost=merged["similarity_boost"],
+        style=merged["style"],
+        use_speaker_boost=merged["use_speaker_boost"],
+        speed=merged["speed"],
+    )
+
+    language_code: str | None = pipeline_language
+    if language_code == LANGUAGE_AUTO:
+        language_code = None
+
+    model_id: str = merged["model_id"]
+
+    return ResolvedTTSConfig(
+        voice_id=merged["voice"],
+        model_id=model_id,
+        voice_settings=voice_settings,
+        apply_text_normalization=merged["apply_text_normalization"],
+        language_code=language_code,
+        use_request_ids=model_id not in MODELS_PREVIOUS_INFO_NOT_SUPPORTED,
+        profile_name=None,
+    )
