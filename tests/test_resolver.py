@@ -92,3 +92,33 @@ def test_options_voice_not_matching_profile_falls_through_to_raw_id() -> None:
     assert result.profile_name is None
     # Other fields still come from DEFAULTS
     assert result.voice_settings.stability == 0.5
+
+
+def test_per_call_language_wins_over_profile_and_pipeline() -> None:
+    result = resolver.resolve(
+        options={"voice_profile": "NarratorSv", "language": "de"},
+        voice_profiles={"NarratorSv": NARRATOR_SV},  # profile lang = "sv"
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.language_code == "de"
+
+
+def test_profile_language_wins_over_pipeline_when_no_per_call() -> None:
+    result = resolver.resolve(
+        options={"voice_profile": "NarratorSv"},
+        voice_profiles={"NarratorSv": NARRATOR_SV},  # profile lang = "sv"
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.language_code == "sv"
+
+
+def test_pipeline_language_used_when_nothing_else_set() -> None:
+    result = resolver.resolve(
+        options={},
+        voice_profiles={},
+        default_options=DEFAULTS,
+        pipeline_language="fi",
+    )
+    assert result.language_code == "fi"

@@ -25,6 +25,7 @@ try:
     # Package-relative import — used when Home Assistant loads the
     # integration via ``custom_components.elevenlabs_custom_tts``.
     from .const import (
+        ATTR_LANGUAGE,
         LANGUAGE_AUTO,
         MODELS_PREVIOUS_INFO_NOT_SUPPORTED,
     )
@@ -37,6 +38,7 @@ except ImportError:
     # import-not-found complaint here — the import is real at runtime
     # under pytest and pyflakes verifies the symbols exist.
     from const import (  # type: ignore[import-not-found, no-redef]
+        ATTR_LANGUAGE,
         LANGUAGE_AUTO,
         MODELS_PREVIOUS_INFO_NOT_SUPPORTED,
     )
@@ -120,7 +122,25 @@ def resolve(
         speed=merged["speed"],
     )
 
-    language_code: str | None = pipeline_language
+    # Three-tier language resolution (highest wins):
+    #   1. per-call options["language"]
+    #   2. profile["language"] — read DIRECTLY from the profile dict,
+    #      NOT from merged, so per-call overrides still work when a
+    #      profile is active
+    #   3. pipeline_language
+    # LANGUAGE_AUTO at any level collapses to None (caller omits
+    # language_code to let ElevenLabs auto-detect from the text).
+    per_call_lang = options.get(ATTR_LANGUAGE)
+    profile_lang = profile_data.get(ATTR_LANGUAGE) if profile_data else None
+
+    if per_call_lang:
+        resolved_lang = per_call_lang
+    elif profile_lang:
+        resolved_lang = profile_lang
+    else:
+        resolved_lang = pipeline_language
+
+    language_code: str | None = resolved_lang
     if language_code == LANGUAGE_AUTO:
         language_code = None
 
