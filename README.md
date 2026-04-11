@@ -30,6 +30,7 @@ This custom component provides:
 - **Custom Voice Parameters**: Full control over stability, similarity_boost, style, speed, and speaker_boost
 - **Media Player Support**: Use with any Home Assistant media player through the TTS platform
 - **Multi-Language Support**: Supports multiple languages through ElevenLabs' multilingual models
+- **Streaming TTS**: Implements Home Assistant's `async_stream_tts_audio` path so audio starts playing as soon as the first sentence is synthesized — no more waiting for the whole MP3 before the media player kicks in. Prosody stays continuous across sentence seams via ElevenLabs' `previous_request_ids` mechanism.
 
 ### Voice Profile Management
 - **Create Named Profiles**: Save your favorite voice configurations with custom names
@@ -97,6 +98,7 @@ After installation, you can create and manage voice profiles through the Home As
    - **Style Exaggeration**: Control voice style intensity (0.0-1.0, default: 0.0)
    - **Speech Speed**: Speech rate multiplier (0.25-4.0, default: 1.0)
    - **Enable Speaker Boost**: Enhance speaker clarity (default: true)
+   - **Apply Text Normalization**: How ElevenLabs handles numbers, dates, and abbreviations — `"on"` always normalizes, `"off"` never normalizes, `"auto"` (default) lets the server decide.
    - **Language Override** *(optional)*: Controls how the profile picks its language. Three options:
      - *"Use pipeline language (default)"* — passes through whatever language Home Assistant sends. Best for general-purpose profiles.
      - *"Auto-detect (ElevenLabs chooses from text)"* — omits the `language_code` parameter entirely so ElevenLabs infers the language from the text. Ideal when your text already has a strong language signal.
@@ -380,6 +382,7 @@ When using Home Assistant's native TTS services, you can pass these options:
 - **style** (optional): Voice style (0.0-1.0, default: 0.0)
 - **speed** (optional): Speech speed multiplier (0.25-4.0, default: 1.0)
 - **use_speaker_boost** (optional): Enable speaker boost (default: true)
+- **apply_text_normalization** (optional): How ElevenLabs normalizes numbers, dates, and abbreviations — `"on"`, `"off"`, or `"auto"` (default).
 - **language** (optional): ISO 639-1 language code to enforce for this call (e.g., `"fr"`, `"de"`). Set to `"auto"` to let ElevenLabs auto-detect from the text. Overrides both the profile's Language Override and the Assist pipeline language when provided.
 
 **Note:** When using `voice_profile`, the profile settings are applied first, then any additional options override specific profile settings.
@@ -418,6 +421,22 @@ When using Home Assistant's native TTS services, you can pass these options:
 
 ## 📝 Changelog
 
+### Version 0.8.0
+- **Streaming TTS**: Implements Home Assistant's optional `async_stream_tts_audio` path alongside the existing one-shot `async_get_tts_audio`. Audio starts playing as soon as the first sentence is synthesized, rather than waiting for the full MP3, and LLM token streams can be pipelined into TTS for end-to-end latency wins.
+- **Prosody continuity**: Voice tone, pace, and pitch stay consistent across sentence seams via ElevenLabs' `previous_request_ids` parameter (up to 3 prior generations threaded as voice context per the API limit).
+- **Shared resolver module**: Profile, options, and language-override resolution extracted into a pure `resolver.py` module used by both TTS paths, so per-profile configuration behaves identically across streaming and one-shot synthesis. Resolver is unit-tested in isolation without Home Assistant as a dev dependency.
+- **New dependency**: `sentence-stream==1.2.0` for sentence boundary detection in the streaming path (same pin as HA core's built-in elevenlabs integration).
+- **Minimum Home Assistant version**: bumped to **2025.4** (for `TTSAudioRequest` / `TTSAudioResponse`, introduced in HA core on 2025-03-10). HACS enforces this automatically via `hacs.json`.
+- **No breaking changes**: existing voice profiles continue to work unchanged; streaming is a pure addition that Home Assistant picks over one-shot when a caller provides a streamed message generator.
+
+### Version 0.7.0
+- **Multi-language support**: The integration now reports every ElevenLabs-supported language to Home Assistant, so the TTS provider stays selectable in Assist pipelines regardless of the configured language (working around HA's TTS-provider gating behaviour).
+- **Per-profile Language Override field**: Voice profiles gained an optional `language` field with three modes — *"Use pipeline language"* (default), *"Auto-detect"* (omits `language_code` so ElevenLabs detects from the text), or a specific ISO 639-1 code that forces a language independent of the Assist pipeline.
+- **Per-call `language` TTS option**: Non-profile callers can set `language: "fr"` (or `"auto"`) directly in a `tts.speak` options block.
+- **Three-tier language resolution**: per-call > profile > Assist pipeline, with `"auto"` collapsing to "omit `language_code`" at any tier.
+- **Voice filtering**: the list of profiles surfaced to Assist now reflects each profile's model language capability, with an escape hatch so language-override profiles always show up regardless of the pipeline language.
+- **Python dev tooling**: added `uv`, `ruff`, `mypy`, `pytest`, `pre-commit`, and a CI workflow (`lint-and-typecheck`) that gates every PR.
+
 ### Version 0.5.7
 - **Improved logging**: Fixed debug logging levels for cleaner logs
 - **Code quality**: Addressed GitHub code quality recommendations
@@ -436,7 +455,7 @@ When using Home Assistant's native TTS services, you can pass these options:
 
 ## Requirements
 
-- Home Assistant 2023.1 or later
+- Home Assistant **2025.4** or later (enforced via `hacs.json` — this is the minimum that ships the streaming TTS APIs the integration consumes)
 - ElevenLabs API key
 - Internet connection for API calls
 
