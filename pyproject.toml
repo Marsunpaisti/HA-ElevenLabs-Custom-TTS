@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 # SDK version that Home Assistant will install at runtime.
 dependencies = [
     "elevenlabs==2.3.0",
+    "sentence-stream==1.2.0",
 ]
 
 # PEP 735 dependency groups. The `dev` group is synced by default on `uv sync`.
