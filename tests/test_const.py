@@ -80,3 +80,25 @@ def test_attr_language_key_is_stable() -> None:
     stored profiles become unreadable. Nail it down.
     """
     assert const.ATTR_LANGUAGE == "language"
+
+
+def test_max_request_ids_is_three() -> None:
+    """Matches HA core's ElevenLabs integration for previous_request_ids."""
+    assert const.MAX_REQUEST_IDS == 3
+
+
+def test_models_previous_info_not_supported_is_tuple() -> None:
+    """Models that don't accept previous_request_ids on streaming endpoint.
+
+    Currently only eleven_v3 per HA core's list; mirror it so graceful
+    degradation stays in lockstep with upstream.
+    """
+    excluded = const.MODELS_PREVIOUS_INFO_NOT_SUPPORTED
+    assert isinstance(excluded, tuple)
+    assert "eleven_v3" in excluded
+    # All our profile-selectable models MUST support previous_request_ids
+    our_models = set(const.MODEL_LANGUAGES.keys())
+    assert not (our_models & set(excluded)), (
+        f"Profile models {our_models & set(excluded)} are on the "
+        "exclusion list — streaming continuity will silently degrade"
+    )
