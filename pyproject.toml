@@ -90,6 +90,7 @@ module = [
     "homeassistant.*",
     "voluptuous",
     "async_timeout",
+    "sentence_stream",
 ]
 ignore_missing_imports = true
 

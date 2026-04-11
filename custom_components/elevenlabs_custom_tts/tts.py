@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
+from collections import deque
+from collections.abc import AsyncGenerator
 from typing import Any
 
 import async_timeout
 from elevenlabs.core import ApiError
-from homeassistant.components.tts import TextToSpeechEntity, TtsAudioType, Voice
+from homeassistant.components.tts import (
+    TextToSpeechEntity,
+    TTSAudioRequest,
+    TTSAudioResponse,
+    TtsAudioType,
+    Voice,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from sentence_stream import SentenceBoundaryDetector
 
 from . import resolver
 from .const import (
@@ -23,9 +35,11 @@ from .const import (
     DEFAULT_STYLE,
     DEFAULT_USE_SPEAKER_BOOST,
     DOMAIN,
+    MAX_REQUEST_IDS,
     MODEL_LANGUAGES,
     SUPPORTED_LANGUAGES,
 )
+from .resolver import ResolvedTTSConfig
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -258,3 +272,166 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
         except Exception as err:
             _LOGGER.error("Error generating TTS audio: %s", err)
             return None
+
+    async def async_stream_tts_audio(
+        self, request: TTSAudioRequest
+    ) -> TTSAudioResponse:
+        """Generate streamed speech from an incoming text generator.
+
+        Consumes ``request.message_gen`` (an async generator of text
+        chunks from HA's conversation layer — typically an LLM token
+        stream) and returns a ``TTSAudioResponse`` whose ``data_gen``
+        yields MP3 bytes as soon as each sentence is synthesized.
+
+        The work runs inside ``_process_tts_stream`` — a lazy async
+        generator that is not driven until HA's data_gen consumer
+        starts iterating.
+        """
+        _LOGGER.debug(
+            "Streaming TTS request received for language %s, options: %s",
+            request.language,
+            request.options,
+        )
+        voice_profiles = self._config_entry.options.get("voice_profiles", {})
+        resolved = resolver.resolve(
+            options=request.options,
+            voice_profiles=voice_profiles,
+            default_options=self.default_options,
+            pipeline_language=request.language,
+        )
+        _LOGGER.debug(
+            "Resolved streaming TTS config: voice=%s model=%s language_code=%s "
+            "profile=%s use_request_ids=%s",
+            resolved.voice_id,
+            resolved.model_id,
+            resolved.language_code,
+            resolved.profile_name,
+            resolved.use_request_ids,
+        )
+        return TTSAudioResponse("mp3", self._process_tts_stream(request, resolved))
+
+    async def _process_tts_stream(
+        self, request: TTSAudioRequest, resolved: ResolvedTTSConfig
+    ) -> AsyncGenerator[bytes]:
+        """Run the sentence-pipelined streaming synthesis loop.
+
+        Ported from Home Assistant core's
+        homeassistant/components/elevenlabs/tts.py::_process_tts_stream
+        (introduced in core PR #154663, October 2025) and adapted to
+        consume the resolver's ResolvedTTSConfig. See
+        docs/superpowers/specs/2026-04-11-streaming-tts-design.md for
+        the design rationale.
+        """
+        boundary_detector = SentenceBoundaryDetector()
+        sentences: list[str] = []
+        sentences_ready = asyncio.Event()
+        sentences_complete = False
+        previous_request_ids: deque[str] = deque(maxlen=MAX_REQUEST_IDS)
+
+        base_stream_params: dict[str, Any] = {
+            "voice_id": resolved.voice_id,
+            "model_id": resolved.model_id,
+            "voice_settings": resolved.voice_settings,
+            "output_format": "mp3_44100_128",
+            "apply_text_normalization": resolved.apply_text_normalization,
+        }
+        if resolved.language_code is not None:
+            base_stream_params["language_code"] = resolved.language_code
+
+        _LOGGER.debug("Starting streaming TTS with base params: %s", base_stream_params)
+
+        async def _add_sentences() -> None:
+            nonlocal sentences_complete
+            try:
+                async for text_chunk in request.message_gen:
+                    for sentence in boundary_detector.add_chunk(text_chunk):
+                        if sentence.strip():
+                            sentences.append(sentence)
+                    if sentences:
+                        sentences_ready.set()
+                if trailing := boundary_detector.finish():
+                    sentences.append(trailing)
+            finally:
+                sentences_complete = True
+                sentences_ready.set()
+
+        accumulator_task = self.hass.async_create_background_task(
+            _add_sentences(), name="elevenlabs_custom_tts_add_sentences"
+        )
+
+        try:
+            # Schedule: synthesize the first sentence immediately for
+            # lowest time-to-first-audio, the next three while the first
+            # plays, then all remaining together.
+            sentence_schedule: list[int] = [1, 3]
+            while True:
+                await sentences_ready.wait()
+                if not sentences_complete:
+                    sentences_ready.clear()
+
+                if not sentences:
+                    if sentences_complete:
+                        break
+                    continue
+
+                new_sentences = sentences[:]
+                sentences.clear()
+
+                while new_sentences:
+                    if sentence_schedule:
+                        take = sentence_schedule.pop(0)
+                    else:
+                        take = len(new_sentences)
+                    batch = new_sentences[:take]
+                    new_sentences = new_sentences[take:]
+                    text = " ".join(batch).strip()
+                    if not text:
+                        continue
+
+                    kwargs: dict[str, Any] = base_stream_params | {"text": text}
+                    if previous_request_ids:
+                        kwargs["previous_request_ids"] = list(previous_request_ids)
+
+                    _LOGGER.debug(
+                        "Synthesizing streaming TTS batch of %d sentence(s): %r",
+                        len(batch),
+                        text,
+                    )
+
+                    try:
+                        async with self._client.text_to_speech.with_raw_response.stream(
+                            **kwargs
+                        ) as stream:
+                            async for chunk_bytes in stream.data:
+                                yield chunk_bytes
+                            if resolved.use_request_ids:
+                                if rid := stream.headers.get("request-id"):
+                                    previous_request_ids.append(rid)
+                                    _LOGGER.debug(
+                                        "Captured request-id %s for next batch",
+                                        rid,
+                                    )
+                                else:
+                                    _LOGGER.debug(
+                                        "No request-id header returned; clearing "
+                                        "previous_request_ids"
+                                    )
+                                    previous_request_ids.clear()
+                    except ApiError as exc:
+                        _LOGGER.warning(
+                            "ElevenLabs streaming TTS failed: %s",
+                            exc,
+                            exc_info=True,
+                        )
+                        raise HomeAssistantError(
+                            f"ElevenLabs streaming TTS failed: {exc}"
+                        ) from exc
+        finally:
+            # Guarantee the accumulator task is cancelled on any exit
+            # path — normal completion, ApiError, GeneratorExit from an
+            # HA consumer stopping early, or anything else. Improvement
+            # over HA core which only cancels inside the ApiError branch.
+            if not accumulator_task.done():
+                accumulator_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await accumulator_task
