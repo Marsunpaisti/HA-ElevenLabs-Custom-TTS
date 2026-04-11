@@ -122,3 +122,38 @@ def test_pipeline_language_used_when_nothing_else_set() -> None:
         pipeline_language="fi",
     )
     assert result.language_code == "fi"
+
+
+def test_per_call_language_auto_collapses_to_none() -> None:
+    result = resolver.resolve(
+        options={"language": "auto"},
+        voice_profiles={},
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.language_code is None
+
+
+def test_profile_language_auto_collapses_to_none() -> None:
+    auto_profile = {**NARRATOR_SV, "language": "auto"}
+    result = resolver.resolve(
+        options={"voice_profile": "Auto"},
+        voice_profiles={"Auto": auto_profile},
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.language_code is None
+
+
+def test_profile_empty_string_language_falls_through_to_pipeline() -> None:
+    """Empty string at the profile level is the 'no override' sentinel
+    used by config_flow.py — it means 'pass through pipeline language',
+    NOT 'omit language_code'."""
+    no_override_profile = {**NARRATOR_SV, "language": ""}
+    result = resolver.resolve(
+        options={"voice_profile": "NoOverride"},
+        voice_profiles={"NoOverride": no_override_profile},
+        default_options=DEFAULTS,
+        pipeline_language="fr",
+    )
+    assert result.language_code == "fr"
