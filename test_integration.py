@@ -14,16 +14,16 @@ import sys
 
 async def test_elevenlabs_integration():
     """Test the ElevenLabs Custom TTS integration services."""
-    
+
     print("🎙️  ElevenLabs Custom TTS Integration Test")
     print("=" * 50)
-    
+
     # Test 1: Get Voices service simulation
     print("\n📋 Testing get_voices service...")
-    
+
     # This would be the actual service call in Home Assistant:
     # service: elevenlabs_custom_tts.get_voices
-    
+
     example_voices_response = {
         "voices": [
             {
@@ -43,14 +43,14 @@ async def test_elevenlabs_integration():
             }
         ]
     }
-    
+
     print(f"✅ Found {len(example_voices_response['voices'])} voices")
     for voice in example_voices_response["voices"]:
         print(f"   - {voice['name']} ({voice['voice_id']}) - {voice['category']}")
-    
+
     # Test 2: Native TTS platform integration
     print("\n🎵 Testing native TTS platform integration...")
-    
+
     # This shows how the integration works with Home Assistant's TTS platform:
     tts_examples = [
         {
@@ -64,7 +64,7 @@ async def test_elevenlabs_integration():
         },
         {
             "name": "Advanced TTS with Custom Options",
-            "service": "tts.speak", 
+            "service": "tts.speak",
             "data": {
                 "entity_id": "tts.elevenlabs",
                 "message": "Hello, this is a test of the ElevenLabs Custom TTS integration for Home Assistant!",
@@ -81,7 +81,7 @@ async def test_elevenlabs_integration():
             }
         }
     ]
-    
+
     for example in tts_examples:
         print(f"\n   🎵 {example['name']}:")
         print(f"   Service: {example['service']}")
@@ -96,7 +96,7 @@ async def test_elevenlabs_integration():
 
     # Test 3: Enhanced voice filtering examples
     print("\n🔍 Testing enhanced voice filtering...")
-    
+
     # Example filtered service calls
     filtering_examples = [
         {
@@ -108,7 +108,7 @@ async def test_elevenlabs_integration():
         },
         {
             "name": "Search for British Voices",
-            "service": "elevenlabs_custom_tts.get_voices", 
+            "service": "elevenlabs_custom_tts.get_voices",
             "data": {
                 "search_text": "british"
             }
@@ -122,7 +122,7 @@ async def test_elevenlabs_integration():
             }
         }
     ]
-    
+
     for example in filtering_examples:
         print(f"\n   📋 {example['name']}:")
         print(f"   Service: {example['service']}")
@@ -130,10 +130,10 @@ async def test_elevenlabs_integration():
             print("   Parameters:")
             for key, value in example['data'].items():
                 print(f"     {key}: {value}")
-    
+
     # Test 4: Automation workflow examples
     print("\n🤖 Example automation workflows:")
-    
+
     automation_examples = [
         {
             "name": "Smart Morning Announcement",
@@ -187,7 +187,7 @@ async def test_elevenlabs_integration():
             ]
         }
     ]
-    
+
     for i, example in enumerate(automation_examples, 1):
         print(f"\n   Example {i}: {example['name']}")
         print(f"   Description: {example['description']}")
@@ -203,7 +203,7 @@ async def test_elevenlabs_integration():
                             print(f"            {opt_key}: {opt_value}")
                     else:
                         print(f"          {key}: {value}")
-    
+
     print("\n🎯 Integration test completed successfully!")
     print("\n✨ CURRENT FEATURES:")
     print("• Voice filtering by type (premade, cloned, generated, professional)")

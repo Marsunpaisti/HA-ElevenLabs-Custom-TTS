@@ -109,6 +109,12 @@ venv.bak/
 .dmypy.json
 dmypy.json
 
+# ruff
+.ruff_cache/
+
+# uv
+uv.lock.bak
+
 # IDE
 .vscode/
 .idea/

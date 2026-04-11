@@ -6,7 +6,7 @@
 An ElevenLabs TTS integration for Home Assistant that provides enhanced voice discovery and integrates with Home Assistant's native TTS platform.
 
 This custom component provides:
-1. **Get Voices Service** - Retrieve and filter available voices from ElevenLabs API  
+1. **Get Voices Service** - Retrieve and filter available voices from ElevenLabs API
 2. **Native TTS Platform** - Full integration with Home Assistant's TTS system with custom voice parameters
 3. **Voice Profile Management** - Create, modify, and delete named voice profiles through the Home Assistant UI
 
@@ -109,7 +109,7 @@ After installation, you can create and manage voice profiles through the Home As
 
 #### Modifying an Existing Profile
 
-1. Select **"Modify Existing Profile"** 
+1. Select **"Modify Existing Profile"**
 2. Choose the profile you want to edit from the dropdown
 3. Update any settings you want to change
 4. Click **Submit** to save changes
@@ -215,7 +215,7 @@ data:
 
 #### Advanced TTS with Custom Voice Parameters
 ```yaml
-service: tts.speak  
+service: tts.speak
 data:
   entity_id: tts.elevenlabs_custom_tts
   message: "Good morning! The weather today is sunny."
@@ -231,7 +231,7 @@ data:
 
 #### Using Voice Profiles
 ```yaml
-service: tts.speak  
+service: tts.speak
 data:
   entity_id: tts.elevenlabs_custom_tts
   message: "This announcement uses my custom voice profile."
@@ -256,7 +256,7 @@ automation:
           voice_type: "premade"
           search_text: "male"
         response_variable: male_voices
-      
+
       # Generate and play directly to speakers using native TTS
       - service: tts.speak
         data:
@@ -283,7 +283,7 @@ automation:
         data:
           search_text: "authoritative"
         response_variable: security_voices
-        
+
       # Announce to living room
       - service: tts.speak
         data:
@@ -294,7 +294,7 @@ automation:
             voice: "{{ security_voices.voices[0].voice_id if security_voices.voices else '21m00Tcm4TlvDq8ikWAM' }}"
             stability: 0.9
             style: 0.3
-            
+
       # Also announce to bedroom
       - service: tts.speak
         data:
@@ -341,7 +341,7 @@ automation:
           media_player_entity_id: media_player.bedroom_speaker
           options:
             voice_profile: "Morning Announcer"  # Use saved voice profile
-            
+
   - alias: "Bedtime Story with Custom Profile"
     trigger:
       - platform: time
@@ -363,7 +363,7 @@ automation:
 
 - **voice_type** (optional): Filter voices by category
   - Options: "premade", "cloned", "generated", "professional"
-- **search_text** (optional): Search for voices by name, description, or labels  
+- **search_text** (optional): Search for voices by name, description, or labels
   - Example: "british", "male", "authoritative"
 
 **Returns:** List of voices with voice_id, name, category, description, and labels

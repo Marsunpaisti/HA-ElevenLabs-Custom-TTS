@@ -90,9 +90,35 @@ SUPPORTED_LANGUAGES = {
 # to filter the voice list presented to Assist pipelines so that a
 # monolingual profile doesn't appear in a non-English pipeline's dropdown.
 _MULTILINGUAL_V2_LANGS = (
-    "en", "ja", "zh", "de", "hi", "fr", "ko", "pt", "it", "es",
-    "id", "nl", "tr", "fil", "pl", "sv", "bg", "ro", "ar", "cs",
-    "el", "fi", "hr", "ms", "sk", "da", "ta", "uk", "ru",
+    "en",
+    "ja",
+    "zh",
+    "de",
+    "hi",
+    "fr",
+    "ko",
+    "pt",
+    "it",
+    "es",
+    "id",
+    "nl",
+    "tr",
+    "fil",
+    "pl",
+    "sv",
+    "bg",
+    "ro",
+    "ar",
+    "cs",
+    "el",
+    "fi",
+    "hr",
+    "ms",
+    "sk",
+    "da",
+    "ta",
+    "uk",
+    "ru",
 )
 
 MODEL_LANGUAGES = {

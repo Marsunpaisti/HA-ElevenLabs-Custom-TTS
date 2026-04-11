@@ -2,35 +2,34 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
 import async_timeout
 from elevenlabs import VoiceSettings
 from elevenlabs.core import ApiError
-
 from homeassistant.components.tts import TextToSpeechEntity, TtsAudioType, Voice
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.config_entries import ConfigEntry
 
 from .const import (
-    DOMAIN,
-    DEFAULT_MODEL,
-    DEFAULT_STABILITY,
-    DEFAULT_SIMILARITY_BOOST,
-    DEFAULT_STYLE,
-    DEFAULT_SPEED,
-    DEFAULT_USE_SPEAKER_BOOST,
-    DEFAULT_APPLY_TEXT_NORMALIZATION,
     ATTR_LANGUAGE,
+    DEFAULT_APPLY_TEXT_NORMALIZATION,
+    DEFAULT_MODEL,
+    DEFAULT_SIMILARITY_BOOST,
+    DEFAULT_SPEED,
+    DEFAULT_STABILITY,
+    DEFAULT_STYLE,
+    DEFAULT_USE_SPEAKER_BOOST,
+    DOMAIN,
     LANGUAGE_AUTO,
-    SUPPORTED_LANGUAGES,
     MODEL_LANGUAGES,
+    SUPPORTED_LANGUAGES,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -42,7 +41,7 @@ async def async_setup_entry(
     if DOMAIN not in hass.data or config_entry.entry_id not in hass.data[DOMAIN]:
         _LOGGER.error("ElevenLabs integration not loaded")
         return
-        
+
     client = hass.data[DOMAIN][config_entry.entry_id]
     async_add_entities([ElevenLabsTTSProvider(hass, client, config_entry)])
 
@@ -132,18 +131,17 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
             (looked up in MODEL_LANGUAGES). This prevents, e.g., a
             monolingual English profile from appearing in a French pipeline.
         """
-        voices = []
+        voices: list[Voice] = []
         voice_profiles = self._config_entry.options.get("voice_profiles", {})
 
         _LOGGER.debug(
             "Getting supported voices for language '%s', found %d voice profiles",
-            language, len(voice_profiles),
+            language,
+            len(voice_profiles),
         )
 
         if not voice_profiles:
-            _LOGGER.debug(
-                "No voice profiles configured, Assist will use default voice"
-            )
+            _LOGGER.debug("No voice profiles configured, Assist will use default voice")
             return voices
 
         for profile_name, profile_data in voice_profiles.items():
@@ -166,15 +164,17 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                 )
 
             if include:
-                voices.append(
-                    Voice(voice_id=profile_name, name=profile_name)
-                )
+                voices.append(Voice(voice_id=profile_name, name=profile_name))
                 _LOGGER.debug(
-                    "Included voice profile '%s' (%s)", profile_name, reason,
+                    "Included voice profile '%s' (%s)",
+                    profile_name,
+                    reason,
                 )
             else:
                 _LOGGER.debug(
-                    "Excluded voice profile '%s' (%s)", profile_name, reason,
+                    "Excluded voice profile '%s' (%s)",
+                    profile_name,
+                    reason,
                 )
 
         if not voices:
@@ -190,44 +190,54 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
     ) -> TtsAudioType:
         """Load TTS audio file from ElevenLabs."""
         _LOGGER.debug("TTS request received for message length: %d", len(message))
-        _LOGGER.debug("Language: %s", language) 
+        _LOGGER.debug("Language: %s", language)
         _LOGGER.debug("Options: %s", options)
-        
+
         if options is None:
             options = {}
-        
+
         # Get voice profiles from config entry
         voice_profiles = self._config_entry.options.get("voice_profiles", {})
-        
+
         # Check if voice_profile is explicitly provided
         voice_profile_name = options.get("voice_profile")
-        
+
         # If no explicit voice_profile but "voice" is provided, check if it matches a profile name
         # This handles when Assist pipeline passes the selected voice
         if not voice_profile_name and "voice" in options:
             potential_profile = options["voice"]
             if potential_profile in voice_profiles:
                 voice_profile_name = potential_profile
-                _LOGGER.debug("Voice '%s' matches a voice profile, using profile settings", potential_profile)
-        
+                _LOGGER.debug(
+                    "Voice '%s' matches a voice profile, using profile settings",
+                    potential_profile,
+                )
+
         _LOGGER.debug("Voice profile requested: %s", voice_profile_name)
-        
+
         if voice_profile_name:
             _LOGGER.debug("Available voice profiles: %s", list(voice_profiles.keys()))
             if voice_profile_name in voice_profiles:
                 # Use voice profile settings directly - these are the user's intended settings
                 profile_options = voice_profiles[voice_profile_name].copy()
                 merged_options = {**self.default_options, **profile_options}
-                _LOGGER.debug("Using voice profile '%s' with settings: %s", voice_profile_name, profile_options)
+                _LOGGER.debug(
+                    "Using voice profile '%s' with settings: %s",
+                    voice_profile_name,
+                    profile_options,
+                )
             else:
-                _LOGGER.warning("Voice profile '%s' not found in profiles %s, using default options", 
-                              voice_profile_name, list(voice_profiles.keys()))
+                _LOGGER.warning(
+                    "Voice profile '%s' not found in profiles %s, using default options",
+                    voice_profile_name,
+                    list(voice_profiles.keys()),
+                )
                 merged_options = {**self.default_options, **options}
         else:
             # Merge provided options with defaults
             merged_options = {**self.default_options, **options}
             _LOGGER.debug("No voice profile specified, using merged options")
-        
+
         voice_id = merged_options["voice"]
         model_id = merged_options["model_id"]
         stability = merged_options["stability"]
@@ -262,7 +272,10 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
 
         _LOGGER.debug(
             "Language resolution: per_call=%s profile=%s pipeline=%s -> resolved=%s",
-            per_call_lang, profile_lang, language, resolved_language,
+            per_call_lang,
+            profile_lang,
+            language,
+            resolved_language,
         )
 
         voice_settings = VoiceSettings(
@@ -272,7 +285,7 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
             use_speaker_boost=use_speaker_boost,
             speed=speed,
         )
-        
+
         try:
             with async_timeout.timeout(30):
                 # Prepare conversion parameters
@@ -290,29 +303,31 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
                 # by omitting the parameter entirely.
                 if resolved_language != LANGUAGE_AUTO:
                     convert_params["language_code"] = resolved_language
-                
+
                 # Generate audio with ElevenLabs (async generator)
                 audio_generator = self._client.text_to_speech.convert(**convert_params)
-                
+
                 # Collect all audio bytes from async generator
                 audio_bytes = b""
                 async for chunk in audio_generator:
                     audio_bytes += chunk
-                
+
                 if not audio_bytes:
                     _LOGGER.error("No audio data received from ElevenLabs")
                     return None
-                    
+
                 _LOGGER.info(
                     "Successfully generated %d bytes of audio for voice %s%s",
                     len(audio_bytes),
                     voice_id,
-                    f" using profile '{voice_profile_name}'" if voice_profile_name else ""
+                    f" using profile '{voice_profile_name}'"
+                    if voice_profile_name
+                    else "",
                 )
-                
+
                 return ("mp3", audio_bytes)
-                
-        except asyncio.TimeoutError:
+
+        except TimeoutError:
             _LOGGER.error("Timeout generating TTS audio")
             return None
         except ApiError as err:

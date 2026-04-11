@@ -1,0 +1,31 @@
+repos:
+  # Ruff as a LOCAL hook via `uv run` — this keeps pre-commit in lockstep
+  # with the ruff version pinned in uv.lock, so you never end up with
+  # pre-commit formatting a file one way and CI disagreeing because it
+  # happened to pull a newer ruff.
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint)
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+        require_serial: true
+      - id: ruff-format
+        name: ruff (format)
+        entry: uv run ruff format
+        language: system
+        types: [python]
+        require_serial: true
+
+  # Hygiene hooks from the pre-commit project. These are version-locked
+  # via `rev:` but they touch nothing ruff cares about so drift is harmless.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-json
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict

@@ -210,7 +210,7 @@ Find the property (around lines 82-95):
         return [
             "voice_profile",
             "voice",
-            "model_id", 
+            "model_id",
             "stability",
             "similarity_boost",
             "style",
@@ -410,17 +410,17 @@ Find the current method (around lines 111-142):
     def async_get_supported_voices(self, language: str) -> list[Voice]:
         """Return list of supported voices for Assist pipeline."""
         voices = []
-        
+
         # Get voice profiles from config entry
         voice_profiles = self._config_entry.options.get("voice_profiles", {})
-        
-        _LOGGER.debug("Getting supported voices for language %s, found %d voice profiles", 
+
+        _LOGGER.debug("Getting supported voices for language %s, found %d voice profiles",
                      language, len(voice_profiles))
-        
+
         # Add each configured voice profile as a selectable voice
         for profile_name, profile_data in voice_profiles.items():
             voice_id = profile_data.get("voice", "")
-            
+
             # Create a Voice object for this profile
             # The voice_id in Voice() becomes the identifier used in the Assist pipeline
             # When selected, it will be passed as the "voice" option to async_get_tts_audio
@@ -430,13 +430,13 @@ Find the current method (around lines 111-142):
                     name=profile_name,  # Display name in UI
                 )
             )
-            _LOGGER.debug("Added voice profile '%s' (ElevenLabs voice: %s) to supported voices", 
+            _LOGGER.debug("Added voice profile '%s' (ElevenLabs voice: %s) to supported voices",
                          profile_name, voice_id)
-        
+
         # If no profiles configured, return empty list to use default
         if not voices:
             _LOGGER.debug("No voice profiles configured, Assist will use default voice")
-        
+
         return voices
 ```
 
@@ -572,7 +572,7 @@ Find the friendly-label constants block (around lines 29-37):
 ```python
 # Schema field mappings for user-friendly labels
 PROFILE_NAME_KEY = "Profile Name"
-VOICE_ID_KEY = "Voice ID" 
+VOICE_ID_KEY = "Voice ID"
 MODEL_KEY = "Model"
 STABILITY_KEY = "Voice Stability (0.0-1.0)"
 SIMILARITY_KEY = "Similarity Boost (0.0-1.0)"
@@ -799,7 +799,7 @@ Find this block:
         "data": {
           "profile_name": "Profile Name",
           "voice": "Voice ID",
-          "model_id": "Model", 
+          "model_id": "Model",
           "stability": "Stability",
           "similarity_boost": "Similarity Boost",
           "style": "Style",
@@ -861,7 +861,7 @@ Find this block:
         "data": {
           "profile_name": "Profile Name",
           "voice": "Voice ID",
-          "model_id": "Model", 
+          "model_id": "Model",
           "stability": "Stability",
           "similarity_boost": "Similarity Boost",
           "style": "Style",
@@ -996,7 +996,7 @@ Find this list (around lines 353-361):
 ```markdown
 - **voice_profile** (optional): Use a saved voice profile by name (overrides individual settings)
 - **voice** (optional): ElevenLabs voice ID to use (default: "21m00Tcm4TlvDq8ikWAM")
-- **model_id** (optional): ElevenLabs model ID (default: "eleven_multilingual_v2") 
+- **model_id** (optional): ElevenLabs model ID (default: "eleven_multilingual_v2")
 - **stability** (optional): Voice stability (0.0-1.0, default: 0.5)
 - **similarity_boost** (optional): Similarity boost (0.0-1.0, default: 0.75)
 - **style** (optional): Voice style (0.0-1.0, default: 0.0)

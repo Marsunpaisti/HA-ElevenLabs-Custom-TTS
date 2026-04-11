@@ -20,7 +20,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Voice Profile Management", 
+        "title": "Voice Profile Management",
         "description": "Manage voice profiles for ElevenLabs TTS.\n\nCurrent profiles:\n{current_profiles}",
         "data": {
           "action": "What would you like to do?"
