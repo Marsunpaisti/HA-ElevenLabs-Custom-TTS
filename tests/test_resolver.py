@@ -37,3 +37,58 @@ def test_no_profile_no_options_uses_defaults_with_pipeline_language() -> None:
     assert result.language_code == "en"
     assert result.use_request_ids is True  # multilingual_v2 supports it
     assert result.profile_name is None
+
+
+# Shared sample profile used across multiple tests.
+NARRATOR_SV = {
+    "voice": "sv_voice_id",
+    "model_id": "eleven_multilingual_v2",
+    "stability": 0.7,
+    "similarity_boost": 0.8,
+    "style": 0.1,
+    "speed": 1.2,
+    "use_speaker_boost": True,
+    "apply_text_normalization": "on",
+    "language": "sv",
+}
+
+
+def test_explicit_voice_profile_uses_profile_settings() -> None:
+    result = resolver.resolve(
+        options={"voice_profile": "NarratorSv"},
+        voice_profiles={"NarratorSv": NARRATOR_SV},
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.voice_id == "sv_voice_id"
+    assert result.voice_settings.stability == 0.7
+    assert result.voice_settings.speed == 1.2
+    assert result.apply_text_normalization == "on"
+    assert result.profile_name == "NarratorSv"
+
+
+def test_options_voice_matching_profile_name_uses_profile_settings() -> None:
+    """Assist pipeline passes the selected profile through as options['voice']."""
+    result = resolver.resolve(
+        options={"voice": "NarratorSv"},
+        voice_profiles={"NarratorSv": NARRATOR_SV},
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.voice_id == "sv_voice_id"
+    assert result.profile_name == "NarratorSv"
+
+
+def test_options_voice_not_matching_profile_falls_through_to_raw_id() -> None:
+    """When options['voice'] is a raw voice ID (no profile match), it
+    overrides the default voice ID and we skip the profile branch."""
+    result = resolver.resolve(
+        options={"voice": "raw_voice_from_assist"},
+        voice_profiles={"NarratorSv": NARRATOR_SV},
+        default_options=DEFAULTS,
+        pipeline_language="en",
+    )
+    assert result.voice_id == "raw_voice_from_assist"
+    assert result.profile_name is None
+    # Other fields still come from DEFAULTS
+    assert result.voice_settings.stability == 0.5

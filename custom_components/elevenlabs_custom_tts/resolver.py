@@ -84,7 +84,33 @@ def resolve(
     warning and fall through to the default-options branch rather than
     raising, mirroring the current behaviour of ``async_get_tts_audio``.
     """
-    merged = {**default_options, **options}
+    # Profile lookup:
+    #   (a) explicit options["voice_profile"] takes priority
+    #   (b) otherwise, options["voice"] may match a profile name (Assist
+    #       pipeline passes the selected profile through as "voice")
+    profile_name: str | None = options.get("voice_profile")
+    if not profile_name and "voice" in options:
+        potential = options["voice"]
+        if potential in voice_profiles:
+            profile_name = potential
+            _LOGGER.debug(
+                "Voice '%s' matches a voice profile, using profile settings",
+                potential,
+            )
+
+    profile_data: Mapping[str, Any] | None = None
+    if profile_name and profile_name in voice_profiles:
+        profile_data = voice_profiles[profile_name]
+
+    if profile_data is not None:
+        # Profile branch: profile values are authoritative, per-call
+        # options (except language) are intentionally NOT merged in here.
+        merged: dict[str, Any] = {**default_options, **profile_data}
+    else:
+        # No profile branch: per-call options merge over defaults.
+        merged = {**default_options, **options}
+        # Clear profile_name so we don't claim to have resolved one below.
+        profile_name = None
 
     voice_settings = VoiceSettings(
         stability=merged["stability"],
@@ -107,5 +133,5 @@ def resolve(
         apply_text_normalization=merged["apply_text_normalization"],
         language_code=language_code,
         use_request_ids=model_id not in MODELS_PREVIOUS_INFO_NOT_SUPPORTED,
-        profile_name=None,
+        profile_name=profile_name,
     )
