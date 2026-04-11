@@ -1,0 +1,107 @@
+[project]
+name = "ha-elevenlabs-custom-tts"
+version = "0.7.0"
+description = "Home Assistant custom integration for ElevenLabs TTS with voice profiles and multi-language support."
+requires-python = ">=3.13"
+# Runtime dependency pinned to match custom_components/elevenlabs_custom_tts/manifest.json.
+# Keeping these in lockstep means the dev environment resolves the same elevenlabs
+# SDK version that Home Assistant will install at runtime.
+dependencies = [
+    "elevenlabs==2.3.0",
+]
+
+# PEP 735 dependency groups. The `dev` group is synced by default on `uv sync`.
+# These are the tools that run in pre-commit and CI.
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "mypy>=1.11",
+    "ruff>=0.7",
+    "pre-commit>=4.0",
+]
+
+# This repo is a HACS custom component, not a publishable Python package.
+# Tell uv to treat it as a non-package application so it doesn't try to
+# build+install the project itself during `uv sync`.
+[tool.uv]
+package = false
+
+# -----------------------------------------------------------------------------
+# ruff (lint + format)
+# -----------------------------------------------------------------------------
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+# test_integration.py is a standalone demo script that prints example service
+# calls — it is not a pytest test and not production code. Excluding it keeps
+# ruff focused on the actual integration code under custom_components/.
+extend-exclude = ["test_integration.py"]
+# force-exclude makes ruff honor `extend-exclude` even when files are passed
+# to it explicitly (as pre-commit does via `types: [python]`). Without this,
+# pre-commit would lint test_integration.py and fail on its print statements.
+force-exclude = true
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes (unused imports, undefined names)
+    "I",    # isort (import sorting)
+    "UP",   # pyupgrade (modernize Python syntax)
+    "B",    # flake8-bugbear (common bug patterns)
+    "SIM",  # flake8-simplify (code simplification)
+    "T20",  # flake8-print (no stray print statements)
+]
+ignore = [
+    "E501",  # line too long — the formatter handles this
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+
+# -----------------------------------------------------------------------------
+# mypy (type check)
+# -----------------------------------------------------------------------------
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = true
+warn_unused_configs = true
+check_untyped_defs = true
+# Start permissive so mypy doesn't drown the project in errors from
+# pre-existing untyped code. Tighten as annotation coverage grows.
+disallow_untyped_defs = false
+# custom_components/ is a namespace root used by Home Assistant at runtime,
+# not an installed package. Tell mypy where to find it and allow package
+# paths that don't match a standard src layout.
+mypy_path = "custom_components"
+explicit_package_bases = true
+
+# Home Assistant core is intentionally NOT a dev dependency of this repo —
+# it is enormous (hundreds of MB, many transitive deps) and version-locked
+# to specific Python/HA releases, making CI fragile. Instead, ignore
+# missing-import errors from homeassistant.* and voluptuous so mypy can
+# still type-check our own code. The tradeoff: mypy won't catch errors
+# involving HA API signatures (e.g. passing wrong type to hass.data).
+[[tool.mypy.overrides]]
+module = [
+    "homeassistant.*",
+    "voluptuous",
+    "async_timeout",
+]
+ignore_missing_imports = true
+
+# -----------------------------------------------------------------------------
+# pytest
+# -----------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Put the integration's inner directory on the Python path so tests can
+# `import const` (and similar data-only modules) directly, bypassing
+# custom_components/elevenlabs_custom_tts/__init__.py — which imports from
+# `homeassistant.*` and therefore cannot be loaded without HA core installed.
+# This lets us run real tests on pure-data modules without the weight of a
+# full HA dev environment.
+pythonpath = ["custom_components/elevenlabs_custom_tts"]

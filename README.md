@@ -6,13 +6,14 @@
 An ElevenLabs TTS integration for Home Assistant that provides enhanced voice discovery and integrates with Home Assistant's native TTS platform.
 
 This custom component provides:
-1. **Get Voices Service** - Retrieve and filter available voices from ElevenLabs API  
+1. **Get Voices Service** - Retrieve and filter available voices from ElevenLabs API
 2. **Native TTS Platform** - Full integration with Home Assistant's TTS system with custom voice parameters
 3. **Voice Profile Management** - Create, modify, and delete named voice profiles through the Home Assistant UI
 
 ### Why use this instead of the native integration?
 - 🎙️ Complete voice control – Access all available voice parameters, including speed, which the native integration doesn’t support.
 - 🧠 Flexible voice profiles – Define multiple voice configurations and easily switch between them in automations, actions, and Assist pipelines. No need to create separate integration instances for each voice like the native setup requires.
+- 🌍 Multi-language without the UI hassle – The integration reports every ElevenLabs-supported language to Home Assistant, so it stays selectable no matter what language your Assist pipeline is set to. Voice profiles can optionally pin a specific language or use auto-detection.
 
 
 ## ✨ Features
@@ -96,6 +97,10 @@ After installation, you can create and manage voice profiles through the Home As
    - **Style Exaggeration**: Control voice style intensity (0.0-1.0, default: 0.0)
    - **Speech Speed**: Speech rate multiplier (0.25-4.0, default: 1.0)
    - **Enable Speaker Boost**: Enhance speaker clarity (default: true)
+   - **Language Override** *(optional)*: Controls how the profile picks its language. Three options:
+     - *"Use pipeline language (default)"* — passes through whatever language Home Assistant sends. Best for general-purpose profiles.
+     - *"Auto-detect (ElevenLabs chooses from text)"* — omits the `language_code` parameter entirely so ElevenLabs infers the language from the text. Ideal when your text already has a strong language signal.
+     - *A specific language* — always forces that language regardless of the Assist pipeline's language. Useful when you want a "Swedish Narrator" profile that stays Swedish even in a Finnish pipeline.
 3. Click **Submit** to save the profile
 
 <img width="1282" height="1184" alt="Create New Voice Profile dialog showing configuration options" src="https://github.com/user-attachments/assets/6c9d8f81-7062-4abb-970e-7a850013cb8a" />
@@ -104,7 +109,7 @@ After installation, you can create and manage voice profiles through the Home As
 
 #### Modifying an Existing Profile
 
-1. Select **"Modify Existing Profile"** 
+1. Select **"Modify Existing Profile"**
 2. Choose the profile you want to edit from the dropdown
 3. Update any settings you want to change
 4. Click **Submit** to save changes
@@ -148,6 +153,23 @@ data:
     voice_profile: "Morgan Freeman Style"
     speed: 1.5  # This overrides the profile's speed setting
 ```
+
+### Per-Call Language Control
+
+You can also force a language per call without using a profile, which is handy when you want a single automation to speak in different languages at runtime:
+
+```yaml
+service: tts.speak
+data:
+  entity_id: tts.elevenlabs_custom_tts
+  message: "Bonjour, la température est de 22 degrés."
+  media_player_entity_id: media_player.living_room_speaker
+  options:
+    voice: "21m00Tcm4TlvDq8ikWAM"
+    language: "fr"  # Force French for this call only
+```
+
+Set `language: "auto"` to let ElevenLabs auto-detect the language from the text — useful when the message is generated from a template and may contain text in different languages.
 
 ## Usage
 
@@ -193,7 +215,7 @@ data:
 
 #### Advanced TTS with Custom Voice Parameters
 ```yaml
-service: tts.speak  
+service: tts.speak
 data:
   entity_id: tts.elevenlabs_custom_tts
   message: "Good morning! The weather today is sunny."
@@ -209,7 +231,7 @@ data:
 
 #### Using Voice Profiles
 ```yaml
-service: tts.speak  
+service: tts.speak
 data:
   entity_id: tts.elevenlabs_custom_tts
   message: "This announcement uses my custom voice profile."
@@ -234,7 +256,7 @@ automation:
           voice_type: "premade"
           search_text: "male"
         response_variable: male_voices
-      
+
       # Generate and play directly to speakers using native TTS
       - service: tts.speak
         data:
@@ -261,7 +283,7 @@ automation:
         data:
           search_text: "authoritative"
         response_variable: security_voices
-        
+
       # Announce to living room
       - service: tts.speak
         data:
@@ -272,7 +294,7 @@ automation:
             voice: "{{ security_voices.voices[0].voice_id if security_voices.voices else '21m00Tcm4TlvDq8ikWAM' }}"
             stability: 0.9
             style: 0.3
-            
+
       # Also announce to bedroom
       - service: tts.speak
         data:
@@ -319,7 +341,7 @@ automation:
           media_player_entity_id: media_player.bedroom_speaker
           options:
             voice_profile: "Morning Announcer"  # Use saved voice profile
-            
+
   - alias: "Bedtime Story with Custom Profile"
     trigger:
       - platform: time
@@ -341,7 +363,7 @@ automation:
 
 - **voice_type** (optional): Filter voices by category
   - Options: "premade", "cloned", "generated", "professional"
-- **search_text** (optional): Search for voices by name, description, or labels  
+- **search_text** (optional): Search for voices by name, description, or labels
   - Example: "british", "male", "authoritative"
 
 **Returns:** List of voices with voice_id, name, category, description, and labels
@@ -352,12 +374,13 @@ When using Home Assistant's native TTS services, you can pass these options:
 
 - **voice_profile** (optional): Use a saved voice profile by name (overrides individual settings)
 - **voice** (optional): ElevenLabs voice ID to use (default: "21m00Tcm4TlvDq8ikWAM")
-- **model_id** (optional): ElevenLabs model ID (default: "eleven_multilingual_v2") 
+- **model_id** (optional): ElevenLabs model ID (default: "eleven_multilingual_v2")
 - **stability** (optional): Voice stability (0.0-1.0, default: 0.5)
 - **similarity_boost** (optional): Similarity boost (0.0-1.0, default: 0.75)
 - **style** (optional): Voice style (0.0-1.0, default: 0.0)
 - **speed** (optional): Speech speed multiplier (0.25-4.0, default: 1.0)
 - **use_speaker_boost** (optional): Enable speaker boost (default: true)
+- **language** (optional): ISO 639-1 language code to enforce for this call (e.g., `"fr"`, `"de"`). Set to `"auto"` to let ElevenLabs auto-detect from the text. Overrides both the profile's Language Override and the Assist pipeline language when provided.
 
 **Note:** When using `voice_profile`, the profile settings are applied first, then any additional options override specific profile settings.
 

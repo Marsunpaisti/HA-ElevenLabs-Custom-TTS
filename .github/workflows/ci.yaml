@@ -1,0 +1,37 @@
+name: CI
+
+# Intentionally separate from validate.yaml (which runs HACS / Hassfest).
+# This workflow covers Python code quality: lint, format, typecheck, tests.
+# Runs on pull_request only — by the time a push lands on main, CI failing
+# can only tell you something is broken after the fact. The PR is the gate.
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        run: uv run mypy custom_components/elevenlabs_custom_tts
+
+      - name: Pytest
+        run: uv run pytest -v

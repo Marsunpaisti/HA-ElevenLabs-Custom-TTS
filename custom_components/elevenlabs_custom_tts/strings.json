@@ -20,7 +20,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Voice Profile Management", 
+        "title": "Voice Profile Management",
         "description": "Manage voice profiles for ElevenLabs TTS.\n\nCurrent profiles:\n{current_profiles}",
         "data": {
           "action": "What would you like to do?"
@@ -35,12 +35,13 @@
         "data": {
           "profile_name": "Profile Name",
           "voice": "Voice ID",
-          "model_id": "Model", 
+          "model_id": "Model",
           "stability": "Stability",
           "similarity_boost": "Similarity Boost",
           "style": "Style",
           "speed": "Speed",
-          "use_speaker_boost": "Speaker Boost"
+          "use_speaker_boost": "Speaker Boost",
+          "Language Override": "Language Override"
         },
         "data_description": {
           "profile_name": "A unique name for this voice profile (e.g., 'Gary', 'Narrator')",
@@ -50,7 +51,8 @@
           "similarity_boost": "How closely to match the original voice - higher is more similar (0.0-1.0)",
           "style": "Style exaggeration - higher values are more expressive (0.0-1.0)",
           "speed": "Speech speed multiplier - 1.0 is normal speed (0.25-4.0)",
-          "use_speaker_boost": "Enhance speaker clarity and reduce background noise"
+          "use_speaker_boost": "Enhance speaker clarity and reduce background noise",
+          "Language Override": "Leave at 'Use pipeline language (default)' to pass through Home Assistant's Assist pipeline language. Choose 'Auto-detect (ElevenLabs chooses from text)' to let ElevenLabs infer the language from the text. Choose a specific language to always force it for this profile regardless of the pipeline's language."
         }
       },
       "modify_profile": {
@@ -69,12 +71,13 @@
         "data": {
           "profile_name": "Profile Name",
           "voice": "Voice ID",
-          "model_id": "Model", 
+          "model_id": "Model",
           "stability": "Stability",
           "similarity_boost": "Similarity Boost",
           "style": "Style",
           "speed": "Speed",
-          "use_speaker_boost": "Speaker Boost"
+          "use_speaker_boost": "Speaker Boost",
+          "Language Override": "Language Override"
         },
         "data_description": {
           "profile_name": "A unique name for this voice profile (e.g., 'Gary', 'Narrator')",
@@ -84,7 +87,8 @@
           "similarity_boost": "How closely to match the original voice - higher is more similar (0.0-1.0)",
           "style": "Style exaggeration - higher values are more expressive (0.0-1.0)",
           "speed": "Speech speed multiplier - 1.0 is normal speed (0.25-4.0)",
-          "use_speaker_boost": "Enhance speaker clarity and reduce background noise"
+          "use_speaker_boost": "Enhance speaker clarity and reduce background noise",
+          "Language Override": "Leave at 'Use pipeline language (default)' to pass through Home Assistant's Assist pipeline language. Choose 'Auto-detect (ElevenLabs chooses from text)' to let ElevenLabs infer the language from the text. Choose a specific language to always force it for this profile regardless of the pipeline's language."
         }
       },
       "delete_profile": {

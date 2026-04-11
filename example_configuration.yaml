@@ -9,7 +9,7 @@ automation:
       # Get all available voices
       - service: elevenlabs_custom_tts.get_voices
         response_variable: voices_data
-      
+
       # Log the available voices (optional)
       - service: system_log.write
         data:
@@ -24,7 +24,7 @@ automation:
       # First, get all available voices
       - service: elevenlabs_custom_tts.get_voices
         response_variable: voices_data
-      
+
       # Use native TTS service for media player output
       - service: tts.speak
         data:
@@ -50,7 +50,7 @@ automation:
           voice_type: "{{ trigger.event.data.voice_type | default('premade') }}"
           search_text: "{{ trigger.event.data.search_text | default('') }}"
         response_variable: filtered_voices
-      
+
       # Use the first matching voice or fallback
       - service: tts.speak
         data:
@@ -75,7 +75,7 @@ script:
           voice_type: "premade"
           search_text: "pleasant"
         response_variable: morning_voices
-        
+
       # Use TTS service to play directly to media player
       - service: tts.speak
         data:
@@ -97,7 +97,7 @@ script:
         data:
           search_text: "authoritative"
         response_variable: announcement_voices
-      
+
       # Announce to living room
       - service: tts.speak
         data:
@@ -108,7 +108,7 @@ script:
             voice: "{{ announcement_voices.voices[0].voice_id if announcement_voices.voices else '21m00Tcm4TlvDq8ikWAM' }}"
             stability: 0.8
             style: 0.2
-      
+
       # Announce to kitchen
       - service: tts.speak
         data:
