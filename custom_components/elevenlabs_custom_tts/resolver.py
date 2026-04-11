@@ -101,8 +101,15 @@ def resolve(
             )
 
     profile_data: Mapping[str, Any] | None = None
-    if profile_name and profile_name in voice_profiles:
-        profile_data = voice_profiles[profile_name]
+    if profile_name:
+        if profile_name in voice_profiles:
+            profile_data = voice_profiles[profile_name]
+        else:
+            _LOGGER.warning(
+                "Voice profile '%s' not found in profiles %s, using default options",
+                profile_name,
+                list(voice_profiles.keys()),
+            )
 
     if profile_data is not None:
         # Profile branch: profile values are authoritative, per-call

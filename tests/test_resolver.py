@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import resolver
 
 # Mirrors ElevenLabsTTSProvider.default_options in tts.py — the values
@@ -191,3 +192,26 @@ def test_use_request_ids_false_for_excluded_model() -> None:
         pipeline_language="en",
     )
     assert result.use_request_ids is False
+
+
+def test_unknown_voice_profile_logs_warning_and_falls_back_to_defaults(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level("WARNING", logger="resolver"):
+        result = resolver.resolve(
+            options={"voice_profile": "DoesNotExist"},
+            voice_profiles={"NarratorSv": NARRATOR_SV},
+            default_options=DEFAULTS,
+            pipeline_language="en",
+        )
+    # Falls back to DEFAULTS — the voice_profile named DoesNotExist is
+    # not in voice_profiles, so we treat it like "no profile".
+    assert result.voice_id == "default_voice_id"
+    assert result.profile_name is None
+    # A warning was logged mentioning the missing profile name.
+    # Use rec.getMessage() rather than rec.message — the latter is only
+    # populated as a side effect of format() and isn't part of LogRecord's
+    # stable public API.
+    assert any("DoesNotExist" in rec.getMessage() for rec in caplog.records), (
+        f"expected a warning mentioning 'DoesNotExist', got: {caplog.records}"
+    )
