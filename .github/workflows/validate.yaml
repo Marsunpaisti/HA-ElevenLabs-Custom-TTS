@@ -15,6 +15,11 @@ jobs:
         uses: "hacs/action@main"
         with:
           category: "integration"
-          ignore: brands
+          # This is a personal fork, not a published HACS integration.
+          # `issues` and `topics` are publishability checks that don't
+          # apply here — bug reports go to the upstream repo (see
+          # manifest.json's `issue_tracker`) and topics are for repo
+          # discoverability on the published upstream, not forks.
+          ignore: brands issues topics
       - name: Hassfest validation
         uses: "home-assistant/actions/hassfest@master"
