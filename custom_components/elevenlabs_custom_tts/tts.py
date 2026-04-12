@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 from collections import deque
 from collections.abc import AsyncGenerator
@@ -118,6 +120,15 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
     @property
     def default_options(self) -> dict[str, Any]:
         """Return dict of default options."""
+        # _profile_config_hash is a digest of every voice-profile setting.
+        # HA's TTS manager merges default_options into the options dict
+        # *before* generating the cache key, so when a profile is edited
+        # (and the integration reloads) this hash changes, the cache key
+        # changes, and stale cached audio is bypassed automatically.
+        profiles = self._config_entry.options.get("voice_profiles", {})
+        profiles_hash = hashlib.sha1(
+            json.dumps(profiles, sort_keys=True).encode()
+        ).hexdigest()[:8]
         return {
             "voice": "21m00Tcm4TlvDq8ikWAM",  # Default Rachel voice
             "model_id": DEFAULT_MODEL,
@@ -127,6 +138,7 @@ class ElevenLabsTTSProvider(TextToSpeechEntity):
             "speed": DEFAULT_SPEED,
             "use_speaker_boost": DEFAULT_USE_SPEAKER_BOOST,
             "apply_text_normalization": DEFAULT_APPLY_TEXT_NORMALIZATION,
+            "_profile_config_hash": profiles_hash,
         }
 
     @callback
