@@ -224,7 +224,7 @@ class ElevenLabsOptionsFlow(OptionsFlow):
                             "add_profile": "Add New Voice Profile",
                             "modify_profile": "Modify Existing Profile",
                             "delete_profile": "Delete Voice Profile",
-                            "done": "Finish Configuration",
+                            "done": "Reload Integration",
                         }
                     )
                 }
